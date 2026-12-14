@@ -19,7 +19,7 @@ services:
       litellm:
         condition: service_healthy
       orchestrator:
-        condition: service_started
+        condition: service_healthy
     deploy:
       resources:
         limits:
