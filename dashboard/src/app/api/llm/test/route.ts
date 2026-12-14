@@ -1,6 +1,27 @@
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 
+const DEFAULT_TIMEOUT_MS = 30000;
+
+function resolveTimeoutMs(): number {
+  const raw = process.env.ORCHESTRATOR_LLM_TIMEOUT_MS;
+  const parsed = raw ? Number(raw) : NaN;
+  if (Number.isFinite(parsed) && parsed >= 1000 && parsed <= 120000) {
+    return Math.round(parsed);
+  }
+  return DEFAULT_TIMEOUT_MS;
+}
+
+function parseUpstreamBody(rawText: string): unknown {
+  const trimmed = rawText.trim();
+  if (!trimmed) return {};
+  try {
+    return JSON.parse(trimmed);
+  } catch {
+    return { output: rawText };
+  }
+}
+
 export async function POST(request: Request) {
   const cookieStore = await cookies();
   const session = cookieStore.get("orch_session")?.value;
@@ -10,7 +31,10 @@ export async function POST(request: Request) {
   }
 
   const body = await request.json().catch(() => ({}));
-  const model = typeof body?.model === "string" && body.model.trim() ? body.model.trim() : "fast-llm";
+  const model =
+    typeof body?.model === "string" && body.model.trim()
+      ? body.model.trim()
+      : "fast-llm";
   const prompt = typeof body?.prompt === "string" ? body.prompt.trim() : "";
 
   if (!prompt) {
@@ -19,6 +43,7 @@ export async function POST(request: Request) {
 
   const upstreamLlmUrl = process.env.ORCHESTRATOR_LLM_TEST_URL;
   if (upstreamLlmUrl) {
+    const timeoutMs = resolveTimeoutMs();
     try {
       const upstreamRes = await fetch(upstreamLlmUrl, {
         method: "POST",
@@ -30,19 +55,38 @@ export async function POST(request: Request) {
         },
         body: JSON.stringify({ model, prompt }),
         cache: "no-store",
-        signal: AbortSignal.timeout(10000),
+        signal: AbortSignal.timeout(timeoutMs),
       });
-      const data = await upstreamRes.json().catch(() => ({}));
-      return NextResponse.json(data, { status: upstreamRes.status });
-    } catch {
-      return NextResponse.json({ error: "Upstream LLM unavailable" }, { status: 502 });
+
+      const rawText = await upstreamRes.text();
+      const parsed = parseUpstreamBody(rawText);
+
+      if (typeof parsed === "object" && parsed !== null && !Array.isArray(parsed)) {
+        return NextResponse.json(parsed, { status: upstreamRes.status });
+      }
+
+      return NextResponse.json(
+        { output: parsed },
+        { status: upstreamRes.status }
+      );
+    } catch (err) {
+      const isTimeout =
+        err instanceof Error &&
+        (err.name === "TimeoutError" || err.name === "AbortError");
+      return NextResponse.json(
+        {
+          error: isTimeout
+            ? `Upstream LLM timeout after ${timeoutMs}ms`
+            : "Upstream LLM unavailable",
+        },
+        { status: isTimeout ? 504 : 502 }
+      );
     }
   }
 
-  const output =
-    prompt.toLowerCase().includes("pong")
-      ? "pong"
-      : `[${model}] echo: ${prompt.slice(0, 120)}`;
+  const output = prompt.toLowerCase().includes("pong")
+    ? "pong"
+    : `[${model}] echo: ${prompt.slice(0, 120)}`;
 
   return NextResponse.json({
     ok: true,
