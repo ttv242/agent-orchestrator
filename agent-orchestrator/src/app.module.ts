@@ -4,6 +4,7 @@ import { MongooseModule } from '@nestjs/mongoose';
 import * as Joi from 'joi';
 import { AppController } from './app.controller';
 import { retryWithBackoff } from './common/retry.util';
+import { InfraModule } from './infra/infra.module';
 import { LlmService } from './llm/llm.service';
 
 const nonPlaceholderSecret = Joi.string()
@@ -40,6 +41,7 @@ const nonPlaceholderSecret = Joi.string()
         return retryWithBackoff(async () => ({ uri }), 5, 1000);
       },
     }),
+    InfraModule,
   ],
   controllers: [AppController],
   providers: [LlmService],
