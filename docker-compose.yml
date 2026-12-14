@@ -1,7 +1,14 @@
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 services:
   nginx:
     image: nginx:1.27-alpine
     restart: unless-stopped
+    logging: *default-logging
     ports:
       - "8080:80"
     volumes:
@@ -23,6 +30,7 @@ services:
   litellm:
     image: ghcr.io/berriai/litellm:main-latest
     restart: unless-stopped
+    logging: *default-logging
     command: ["--config", "/app/config.yaml", "--port", "4000"]
     volumes:
       - ./litellm/litellm_config.yaml:/app/config.yaml:ro
@@ -54,6 +62,7 @@ services:
       context: ./orchestrator
       dockerfile: Dockerfile
     restart: unless-stopped
+    logging: *default-logging
     environment:
       NODE_ENV: ${NODE_ENV:-production}
       PORT: ${PORT:-3000}
@@ -85,6 +94,7 @@ services:
   sandbox:
     image: python:3.12-slim
     restart: unless-stopped
+    logging: *default-logging
     volumes:
       - sandbox_workspace:/sandbox
     read_only: true
@@ -106,6 +116,7 @@ services:
   postgres:
     image: postgres:16-alpine
     restart: unless-stopped
+    logging: *default-logging
     environment:
       POSTGRES_USER: ${POSTGRES_USER}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
@@ -128,6 +139,7 @@ services:
   mongodb:
     image: mongo:7
     restart: unless-stopped
+    logging: *default-logging
     environment:
       MONGO_INITDB_ROOT_USERNAME: ${MONGO_INITDB_ROOT_USERNAME}
       MONGO_INITDB_ROOT_PASSWORD: ${MONGO_INITDB_ROOT_PASSWORD}
@@ -150,6 +162,7 @@ services:
   redis:
     image: redis:7-alpine
     restart: unless-stopped
+    logging: *default-logging
     environment:
       REDIS_PASSWORD: ${REDIS_PASSWORD}
     command: ["sh", "-c", "redis-server --appendonly yes --requirepass \"$REDIS_PASSWORD\""]
@@ -171,6 +184,7 @@ services:
   rabbitmq:
     image: rabbitmq:3.13-alpine
     restart: unless-stopped
+    logging: *default-logging
     environment:
       RABBITMQ_DEFAULT_USER: ${RABBITMQ_DEFAULT_USER}
       RABBITMQ_DEFAULT_PASS: ${RABBITMQ_DEFAULT_PASS}
