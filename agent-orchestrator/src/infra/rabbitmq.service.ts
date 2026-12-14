@@ -3,6 +3,23 @@ import { ConfigService } from '@nestjs/config';
 import * as amqp from 'amqplib';
 import { retryWithBackoff } from '../common/retry.util';
 
+function normalizeAmqpUrl(rawUrl: string): string {
+  try {
+    const parsed = new URL(rawUrl);
+    parsed.username = encodeURIComponent(decodeURIComponent(parsed.username));
+    parsed.password = encodeURIComponent(decodeURIComponent(parsed.password));
+    return parsed.toString();
+  } catch {
+    const match = rawUrl.match(/^(amqps?:\/\/)([^:]+):(.*)@([^@]+)$/);
+    if (!match) return rawUrl;
+    const [, scheme, user, pass, hostAndPath] = match;
+    const encUser = encodeURIComponent(user);
+    const encPass = encodeURIComponent(pass);
+    return `${scheme}${encUser}:${encPass}@${hostAndPath}`;
+  }
+}
+
+
 @Injectable()
 export class RabbitMqService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(RabbitMqService.name);
@@ -12,7 +29,7 @@ export class RabbitMqService implements OnModuleInit, OnModuleDestroy {
   constructor(private readonly config: ConfigService) {}
 
   async onModuleInit() {
-    const url = this.config.getOrThrow<string>('RABBITMQ_URL');
+    const url = normalizeAmqpUrl(this.config.getOrThrow<string>('RABBITMQ_URL'));
 
     await retryWithBackoff(async () => {
       const conn = await amqp.connect(url);
