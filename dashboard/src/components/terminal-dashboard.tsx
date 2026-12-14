@@ -93,10 +93,47 @@ export function TerminalDashboard({
   }
 
   useEffect(() => {
-    if (!isLocked) {
-      void checkHealth();
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    if (isLocked) return;
+
+    const controller = new AbortController();
+    let active = true;
+
+    const runInitialHealthCheck = async () => {
+      const t0 = performance.now();
+      try {
+        const res = await fetch("/api/stack/health", {
+          cache: "no-store",
+          signal: controller.signal,
+        });
+        if (!active) return;
+
+        const elapsed = Math.round(performance.now() - t0);
+        setLatencyMs(elapsed);
+
+        if (res.status === 401) {
+          setUser(null);
+          setHealthStatus("LOCKED");
+          return;
+        }
+
+        const data = await res.json().catch(() => ({}));
+        if (!active) return;
+
+        setHealthStatus(res.ok ? "HEALTHY" : `HTTP_${res.status}`);
+        appendLog(`[GET /api/stack/health] -> ${res.status} (${elapsed}ms) ${JSON.stringify(data)}`);
+      } catch (err) {
+        if (!active || (err as Error).name === "AbortError") return;
+        setHealthStatus("ERROR");
+        appendLog(`[ERR /api/stack/health] -> ${(err as Error).message}`);
+      }
+    };
+
+    void runInitialHealthCheck();
+
+    return () => {
+      active = false;
+      controller.abort();
+    };
   }, [isLocked]);
 
   return (
