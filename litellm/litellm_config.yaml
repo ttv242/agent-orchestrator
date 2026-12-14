@@ -1,39 +1,30 @@
 model_list:
   - model_name: fast-llm
     litellm_params:
-      model: gemini/gemini-2.5-flash
-      api_key: os.environ/GEMINI_API_KEY
+      model: gemini/gemini-3.5-flash-lite
+      api_key: os.environ/GEMINI_API_KEY_2
       rpm: 60
 
   - model_name: fast-llm
     litellm_params:
-      model: groq/llama-3.3-70b-versatile
-      api_key: os.environ/GROQ_API_KEY_1
-      rpm: 30
-
-  - model_name: smart-llm
-    litellm_params:
-      model: gemini/gemini-2.5-flash
+      model: gemini/gemini-3.5-flash-lite
       api_key: os.environ/GEMINI_API_KEY
       rpm: 60
 
   - model_name: smart-llm
     litellm_params:
-      model: gemini/gemini-2.5-flash
+      model: gemini/gemini-3.5-flash-lite
       api_key: os.environ/GEMINI_API_KEY_2
       rpm: 60
 
   - model_name: smart-llm
     litellm_params:
-      model: groq/llama-3.3-70b-versatile
-      api_key: os.environ/GROQ_API_KEY_1
-      rpm: 30
+      model: gemini/gemini-3.5-flash-lite
+      api_key: os.environ/GEMINI_API_KEY
+      rpm: 60
 
 router_settings:
   routing_strategy: simple-shuffle
-  fallbacks:
-    - fast-llm: ["groq/llama-3.3-70b-versatile"]
-    - smart-llm: ["groq/llama-3.3-70b-versatile"]
   num_retries: 2
   timeout: 30
   allowed_fails: 2
