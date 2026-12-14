@@ -1,14 +1,24 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { BlurFade } from "@/components/ui/blur-fade";
 import { NumberTicker } from "@/components/ui/number-ticker";
+import { useAppDispatch, useAppSelector } from "@/store/hooks";
+import {
+  appendLog,
+  clearSessionState,
+  hydrateSession,
+  setHealthResult,
+  setLatencyMs,
+  setModel,
+  setPrompt,
+  setRunning,
+  setUser,
+  type UserInfo,
+} from "@/store/orchestratorSlice";
 
-export interface UserInfo {
-  email: string;
-  name?: string;
-}
+export type { UserInfo };
 
 export function TerminalDashboard({
   initialUser,
@@ -19,22 +29,28 @@ export function TerminalDashboard({
   authError?: string;
   forceLoginFirst?: boolean;
 }) {
-  const [user, setUser] = useState<UserInfo | null>(initialUser);
-  const [healthStatus, setHealthStatus] = useState<string>("LOCKED");
-  const [latencyMs, setLatencyMs] = useState<number>(0);
-  const [prompt, setPrompt] = useState<string>("Say pong in one word");
-  const [model, setModel] = useState<string>("fast-llm");
-  const [terminalLogs, setTerminalLogs] = useState<{ id: number; text: string }[]>([
-    { id: 1, text: "[BOOT] agent-orchestrator terminal UI initialized" },
-    { id: 2, text: "[SEC]  all backend traffic is routed through /api/* proxy" },
-  ]);
-  const [running, setRunning] = useState<boolean>(false);
+  const dispatch = useAppDispatch();
+  const {
+    user,
+    healthStatus,
+    latencyMs,
+    prompt,
+    model,
+    running,
+    terminalLogs,
+  } = useAppSelector((state) => state.orchestrator);
+
+  useEffect(() => {
+    dispatch(
+      hydrateSession({
+        user: initialUser,
+        authError,
+        forceLoginFirst,
+      })
+    );
+  }, [dispatch, initialUser, authError, forceLoginFirst]);
 
   const isLocked = forceLoginFirst ? !user : !user;
-
-  const appendLog = (text: string) => {
-    setTerminalLogs((prev) => [...prev.slice(-60), { id: Date.now() + Math.random(), text }]);
-  };
 
   async function checkHealth() {
     if (isLocked) return;
@@ -42,27 +58,40 @@ export function TerminalDashboard({
     try {
       const res = await fetch("/api/stack/health", { cache: "no-store" });
       const elapsed = Math.round(performance.now() - t0);
-      setLatencyMs(elapsed);
+      dispatch(setLatencyMs(elapsed));
       if (res.status === 401) {
-        setUser(null);
-        setHealthStatus("LOCKED");
+        dispatch(clearSessionState());
         return;
       }
       const data = await res.json().catch(() => ({}));
-      setHealthStatus(res.ok ? "HEALTHY" : `HTTP_${res.status}`);
-      appendLog(`[GET /api/stack/health] -> ${res.status} (${elapsed}ms) ${JSON.stringify(data)}`);
+      dispatch(
+        setHealthResult({
+          healthStatus: res.ok ? "HEALTHY" : `HTTP_${res.status}`,
+          latencyMs: elapsed,
+        })
+      );
+      dispatch(
+        appendLog(
+          `[GET /api/stack/health] -> ${res.status} (${elapsed}ms) ${JSON.stringify(data)}`
+        )
+      );
     } catch (err) {
-      setHealthStatus("ERROR");
-      appendLog(`[ERR /api/stack/health] -> ${(err as Error).message}`);
+      dispatch(
+        setHealthResult({
+          healthStatus: "ERROR",
+          latencyMs: Math.round(performance.now() - t0),
+        })
+      );
+      dispatch(appendLog(`[ERR /api/stack/health] -> ${(err as Error).message}`));
     }
   }
 
   async function runLlmTest(e: React.FormEvent) {
     e.preventDefault();
     if (isLocked || running) return;
-    setRunning(true);
+    dispatch(setRunning(true));
     const t0 = performance.now();
-    appendLog(`[POST /api/llm/test] model=${model} prompt="${prompt}"`);
+    dispatch(appendLog(`[POST /api/llm/test] model=${model} prompt="${prompt}"`));
     try {
       const res = await fetch("/api/llm/test", {
         method: "POST",
@@ -70,26 +99,25 @@ export function TerminalDashboard({
         body: JSON.stringify({ prompt, model }),
       });
       const elapsed = Math.round(performance.now() - t0);
-      setLatencyMs(elapsed);
+      dispatch(setLatencyMs(elapsed));
       if (res.status === 401) {
-        setUser(null);
-        setHealthStatus("LOCKED");
+        dispatch(clearSessionState());
         return;
       }
       const text = await res.text();
-      appendLog(`[RES /api/llm/test] (${res.status}, ${elapsed}ms): ${text}`);
+      dispatch(appendLog(`[RES /api/llm/test] (${res.status}, ${elapsed}ms): ${text}`));
     } catch (err) {
-      appendLog(`[ERR /api/llm/test] -> ${(err as Error).message}`);
+      dispatch(appendLog(`[ERR /api/llm/test] -> ${(err as Error).message}`));
     } finally {
-      setRunning(false);
+      dispatch(setRunning(false));
     }
   }
 
   async function handleLogout() {
     await fetch("/api/auth/logout", { method: "POST" }).catch(() => {});
-    setUser(null);
-    setHealthStatus("LOCKED");
-    appendLog("[AUTH] session cleared");
+    dispatch(clearSessionState());
+    dispatch(setUser(null));
+    dispatch(appendLog("[AUTH] session cleared"));
   }
 
   useEffect(() => {
@@ -108,23 +136,36 @@ export function TerminalDashboard({
         if (!active) return;
 
         const elapsed = Math.round(performance.now() - t0);
-        setLatencyMs(elapsed);
+        dispatch(setLatencyMs(elapsed));
 
         if (res.status === 401) {
-          setUser(null);
-          setHealthStatus("LOCKED");
+          dispatch(clearSessionState());
           return;
         }
 
         const data = await res.json().catch(() => ({}));
         if (!active) return;
 
-        setHealthStatus(res.ok ? "HEALTHY" : `HTTP_${res.status}`);
-        appendLog(`[GET /api/stack/health] -> ${res.status} (${elapsed}ms) ${JSON.stringify(data)}`);
+        dispatch(
+          setHealthResult({
+            healthStatus: res.ok ? "HEALTHY" : `HTTP_${res.status}`,
+            latencyMs: elapsed,
+          })
+        );
+        dispatch(
+          appendLog(
+            `[GET /api/stack/health] -> ${res.status} (${elapsed}ms) ${JSON.stringify(data)}`
+          )
+        );
       } catch (err) {
         if (!active || (err as Error).name === "AbortError") return;
-        setHealthStatus("ERROR");
-        appendLog(`[ERR /api/stack/health] -> ${(err as Error).message}`);
+        dispatch(
+          setHealthResult({
+            healthStatus: "ERROR",
+            latencyMs: Math.round(performance.now() - t0),
+          })
+        );
+        dispatch(appendLog(`[ERR /api/stack/health] -> ${(err as Error).message}`));
       }
     };
 
@@ -134,7 +175,7 @@ export function TerminalDashboard({
       active = false;
       controller.abort();
     };
-  }, [isLocked]);
+  }, [dispatch, isLocked]);
 
   return (
     <div className="relative min-h-screen bg-zinc-950 text-zinc-100 font-mono overflow-hidden">
@@ -202,13 +243,13 @@ export function TerminalDashboard({
           >
             <input
               value={model}
-              onChange={(e) => setModel(e.target.value)}
+              onChange={(e) => dispatch(setModel(e.target.value))}
               placeholder="model (e.g. fast-llm)"
               className="md:col-span-3 rounded border border-zinc-700 bg-zinc-950 px-3 py-2 text-xs text-zinc-100 outline-none focus:border-emerald-500"
             />
             <input
               value={prompt}
-              onChange={(e) => setPrompt(e.target.value)}
+              onChange={(e) => dispatch(setPrompt(e.target.value))}
               placeholder="Enter prompt for /api/llm/test..."
               className="md:col-span-6 rounded border border-zinc-700 bg-zinc-950 px-3 py-2 text-xs text-zinc-100 outline-none focus:border-emerald-500"
             />

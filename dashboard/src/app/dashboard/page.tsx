@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { cookies } from "next/headers";
 import { TerminalDashboard } from "@/components/terminal-dashboard";
 
 async function DashboardContent({
@@ -6,13 +7,22 @@ async function DashboardContent({
 }: {
   searchParams: Promise<{ auth_error?: string }>;
 }) {
-  const resolvedParams = await searchParams;
+  const [resolvedParams, cookieStore] = await Promise.all([
+    searchParams,
+    cookies(),
+  ]);
+
+  const hasSession = Boolean(cookieStore.get("orch_session")?.value);
+  const userEmail =
+    cookieStore.get("orch_user_email")?.value || "operator@luannt2445.id.vn";
+
+  const initialUser = hasSession ? { email: userEmail } : null;
 
   return (
     <TerminalDashboard
-      initialUser={null}
+      initialUser={initialUser}
       authError={resolvedParams?.auth_error}
-      forceLoginFirst={true}
+      forceLoginFirst={!hasSession}
     />
   );
 }

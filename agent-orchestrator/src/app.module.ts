@@ -5,6 +5,7 @@ import * as Joi from 'joi';
 import { AppController } from './app.controller';
 import { retryWithBackoff } from './common/retry.util';
 import { InfraModule } from './infra/infra.module';
+import { LlmTestLog, LlmTestLogSchema } from './llm/llm-test-log.schema';
 import { LlmService } from './llm/llm.service';
 
 const nonPlaceholderSecret = Joi.string()
@@ -41,6 +42,7 @@ const nonPlaceholderSecret = Joi.string()
         return retryWithBackoff(async () => ({ uri }), 5, 1000);
       },
     }),
+    MongooseModule.forFeature([{ name: LlmTestLog.name, schema: LlmTestLogSchema }]),
     InfraModule,
   ],
   controllers: [AppController],
