@@ -6,6 +6,15 @@ import { AppController } from './app.controller';
 import { retryWithBackoff } from './common/retry.util';
 import { LlmService } from './llm/llm.service';
 
+const nonPlaceholderSecret = Joi.string()
+  .required()
+  .custom((value, helpers) => {
+    if (/^(sk-replace|replace_with)/i.test(String(value).trim())) {
+      return helpers.error('any.invalid');
+    }
+    return value;
+  }, 'reject placeholder secret');
+
 @Module({
   imports: [
     ConfigModule.forRoot({
@@ -18,10 +27,10 @@ import { LlmService } from './llm/llm.service';
         MONGO_URI: Joi.string().required(),
         REDIS_HOST: Joi.string().required(),
         REDIS_PORT: Joi.number().default(6379),
-        REDIS_PASSWORD: Joi.string().required(),
+        REDIS_PASSWORD: nonPlaceholderSecret,
         RABBITMQ_URL: Joi.string().required(),
         LITELLM_BASE_URL: Joi.string().uri().required(),
-        LITELLM_MASTER_KEY: Joi.string().required(),
+        LITELLM_MASTER_KEY: nonPlaceholderSecret,
       }),
     }),
     MongooseModule.forRootAsync({
