@@ -21,26 +21,53 @@ jobs:
           fetch-depth: 0
 
       - name: Collect diff and changed files
-        id: changes
         shell: bash
         run: |
           set -e
           if [ "${{ github.event_name }}" = "pull_request" ]; then
-            BASE_SHA="${{ github.event.pull_request.base.sha }}"
-            HEAD_SHA="${{ github.event.pull_request.head.sha }}"
-            git diff --stat "$BASE_SHA" "$HEAD_SHA" > diff_stat.txt || true
-            git diff "$BASE_SHA" "$HEAD_SHA" -- . ":(exclude)*.lock" ":(exclude)package-lock.json" > changes.diff || true
+            git diff --stat "${{ github.event.pull_request.base.sha }}" "${{ github.event.pull_request.head.sha }}" > diff_stat.txt || true
+            git diff "${{ github.event.pull_request.base.sha }}" "${{ github.event.pull_request.head.sha }}" -- . ":(exclude)*.lock" ":(exclude)package-lock.json" > changes.diff || true
           else
             git show --stat HEAD > diff_stat.txt || true
             git show HEAD -- . ":(exclude)*.lock" ":(exclude)package-lock.json" > changes.diff || true
           fi
-          head -c 60000 changes.diff > changes-truncated.diff || true
+          head -c 60000 changes.diff > changes_truncated.diff || true
 
       - name: Run Gemini review
-        id: review
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         shell: bash
+        run: python3 .github/scripts/gemini_review.py
+
+      - name: Print review to Action logs
+        shell: bash
+        run: cat review_output.md
+
+      - name: Comment review on Pull Request
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          REPO_FULL_NAME: ${{ github.repository }}
+        shell: bash
         run: |
           set -e
-          python3 - @<'PY
+          python3 - <<'PY'
+          import json, os, urllib.request
+          body = open("review_output.md", encoding="utf-8").read()
+          comment = f"### 🤖 Gemini Code & PR Review\n\n{body}"
+          url = f"https://api.github.com/repos/{os.environ['REPO_FULL_NAME']}/issues/{os.environ['PR_NUMBER']}/comments"
+          req = urllib.request.Request(
+              url,
+              data=json.dumps({"body": comment}).encode("utf-8"),
+              headers={
+                  "Authorization": f"Bearer {os.environ['GH_TOKEN']}",
+                  "Accept": "application/vnd.github+json",
+                  "Content-Type": "application/json",
+                  "User-Agent": "gemini-pr-reviewer",
+              },
+              method="POST",
+          )
+          with urllib.request.urlopen(req, timeout=30) as resp:
+              print("Posted PR comment, status:", resp.status)
+          PY
