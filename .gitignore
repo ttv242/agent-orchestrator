@@ -13,3 +13,5 @@ __pycache__/
 layer-3-queue/rabbitmq/
 layer-3-queue/redis/
 layer-4-data/mongodb/
+layer-4-data/postgres/
+review_output.md
