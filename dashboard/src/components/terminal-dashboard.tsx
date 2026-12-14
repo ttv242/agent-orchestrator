@@ -1,9 +1,13 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion, MotionConfig } from "motion/react";
+import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
 import {
   Activity,
+  Check,
+  Copy,
   Cpu,
   KeyRound,
   LogOut,
@@ -35,6 +39,12 @@ import {
 export type { UserInfo };
 
 type NavSection = "console" | "telemetry" | "routes";
+
+const VIRTUAL_LOAD_LINES = [
+  "[stage 1/3] Dispatching prompt payload to /api/llm/test...",
+  "[stage 2/3] Proxying request through Nginx -> agent-orchestrator...",
+  "[stage 3/3] Waiting for LLM completion & preparing stream buffer...",
+];
 
 function MagicSpotlightCard({
   children,
@@ -99,7 +109,7 @@ const NAV_ITEMS: {
   },
 ];
 
-function formatLlmOutput(rawText: string): string {
+function extractLlmMarkdown(rawText: string): string {
   try {
     const parsed = JSON.parse(rawText);
     const candidate =
@@ -115,16 +125,222 @@ function formatLlmOutput(rawText: string): string {
       .replace(/\r\n/g, "\n")
       .replace(/\\n/g, "\n")
       .replace(/\\t/g, "  ")
-      .replace(/\*\*/g, "")
       .trim();
   } catch {
     return rawText
       .replace(/\r\n/g, "\n")
       .replace(/\\n/g, "\n")
       .replace(/\\t/g, "  ")
-      .replace(/\*\*/g, "")
       .trim();
   }
+}
+
+function SmallCopyButton({ text, title = "Copy" }: { text: string; title?: string }) {
+  const [copied, setCopied] = useState(false);
+
+  async function handleCopy() {
+    if (!text) return;
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand("copy");
+      document.body.removeChild(ta);
+    }
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1500);
+  }
+
+  return (
+    <button
+      type="button"
+      onClick={handleCopy}
+      disabled={!text}
+      title={title}
+      aria-label={title}
+      className="inline-flex h-7 items-center gap-1 rounded-md border border-zinc-700/80 bg-zinc-800/90 px-2 font-mono text-[11px] text-zinc-200 transition hover:border-cyan-500/40 hover:bg-zinc-700/80 hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
+    >
+      {copied ? (
+        <>
+          <Check className="h-3 w-3 text-emerald-400" />
+          <span className="text-emerald-300">Copied</span>
+        </>
+      ) : (
+        <>
+          <Copy className="h-3 w-3 text-zinc-300" />
+          <span>Copy</span>
+        </>
+      )}
+    </button>
+  );
+}
+
+function VirtualLoadingLines({
+  activeModel,
+  visibleCount,
+}: {
+  activeModel: string;
+  visibleCount: number;
+}) {
+  const lines = VIRTUAL_LOAD_LINES.slice(0, Math.max(1, visibleCount));
+
+  return (
+    <div className="space-y-2 p-4 font-mono text-xs sm:p-5">
+      <div className="mb-2 flex items-center gap-2 text-cyan-300">
+        <span className="h-2 w-2 animate-pulse rounded-full bg-cyan-400" />
+        <span>Preparing output stream ({activeModel || "default"})...</span>
+      </div>
+      {lines.map((line, idx) => {
+        const isLast = idx === lines.length - 1;
+        return (
+          <div
+            key={line}
+            className="flex items-center justify-between gap-3 rounded-lg border border-zinc-800/80 bg-zinc-900/60 px-3 py-2 text-zinc-300"
+          >
+            <span className="truncate">{line}</span>
+            <span
+              className={`shrink-0 text-[11px] ${
+                isLast ? "text-amber-300" : "text-emerald-400"
+              }`}
+            >
+              {isLast ? "running..." : "done"}
+            </span>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+function MarkdownOutputView({
+  content,
+  isTyping = false,
+}: {
+  content: string;
+  isTyping?: boolean;
+}) {
+  return (
+    <div className="max-h-[420px] overflow-y-auto p-4 text-sm leading-7 text-zinc-100 sm:p-5">
+      <ReactMarkdown
+        remarkPlugins={[remarkGfm]}
+        components={{
+          h1: ({ children }) => (
+            <h1 className="mb-3 border-b border-zinc-800 pb-2 text-lg font-bold text-white">
+              {children}
+            </h1>
+          ),
+          h2: ({ children }) => (
+            <h2 className="mt-5 mb-2 text-base font-bold text-emerald-400">
+              {children}
+            </h2>
+          ),
+          h3: ({ children }) => (
+            <h3 className="mt-4 mb-1.5 text-sm font-semibold tracking-wide text-cyan-300">
+              {children}
+            </h3>
+          ),
+          h4: ({ children }) => (
+            <h4 className="mt-3 mb-1 text-sm font-semibold text-zinc-200">
+              {children}
+            </h4>
+          ),
+          p: ({ children }) => (
+            <p className="my-2 break-words leading-7 text-zinc-200">{children}</p>
+          ),
+          strong: ({ children }) => (
+            <strong className="font-semibold text-white">{children}</strong>
+          ),
+          em: ({ children }) => (
+            <em className="italic text-zinc-300">{children}</em>
+          ),
+          ul: ({ children }) => (
+            <ul className="my-2 list-disc space-y-1.5 pl-5 text-zinc-200">
+              {children}
+            </ul>
+          ),
+          ol: ({ children }) => (
+            <ol className="my-2 list-decimal space-y-1.5 pl-5 text-zinc-200">
+              {children}
+            </ol>
+          ),
+          li: ({ children }) => (
+            <li className="break-words leading-7 text-zinc-200">{children}</li>
+          ),
+          hr: () => <hr className="my-4 border-zinc-800" />,
+          pre: ({ children }) => {
+            const rawCode = React.Children.toArray(children)
+              .map((child) => {
+                if (React.isValidElement<{ children?: React.ReactNode }>(child)) {
+                  const inner = child.props.children;
+                  return Array.isArray(inner) ? inner.join("") : String(inner ?? "");
+                }
+                return String(child ?? "");
+              })
+              .join("")
+              .trimEnd();
+
+            return (
+              <div className="my-3 overflow-hidden rounded-xl border border-zinc-800 bg-zinc-900/95">
+                <div className="flex items-center justify-end border-b border-zinc-800/80 bg-zinc-950/70 px-2.5 py-1">
+                  <SmallCopyButton text={rawCode} title="Copy code block" />
+                </div>
+                <pre className="overflow-x-auto p-3.5 font-mono text-xs leading-5 text-emerald-300">
+                  {children}
+                </pre>
+              </div>
+            );
+          },
+          code: ({ className, children, ...props }) => {
+            if (className) {
+              return (
+                <code className={`font-mono text-xs ${className}`} {...props}>
+                  {children}
+                </code>
+              );
+            }
+            return (
+              <code
+                className="rounded bg-zinc-800/90 px-1.5 py-0.5 font-mono text-xs text-amber-300"
+                {...props}
+              >
+                {children}
+              </code>
+            );
+          },
+          table: ({ children }) => (
+            <div className="my-3 overflow-x-auto rounded-xl border border-zinc-800">
+              <table className="w-full border-collapse text-left text-xs">
+                {children}
+              </table>
+            </div>
+          ),
+          th: ({ children }) => (
+            <th className="border-b border-zinc-800 bg-zinc-900 px-3 py-2 font-mono font-semibold text-zinc-200">
+              {children}
+            </th>
+          ),
+          td: ({ children }) => (
+            <td className="border-b border-zinc-800/60 px-3 py-2 text-zinc-300">
+              {children}
+            </td>
+          ),
+        }}
+      >
+        {content}
+      </ReactMarkdown>
+      {isTyping && (
+        <span
+          aria-hidden="true"
+          className="ml-0.5 inline-block h-4 w-1.5 animate-pulse rounded-xs bg-emerald-400 align-middle"
+        />
+      )}
+    </div>
+  );
 }
 
 export function TerminalDashboard({
@@ -150,7 +366,78 @@ export function TerminalDashboard({
   const [activeNav, setActiveNav] = useState<NavSection>("console");
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [checkingHealth, setCheckingHealth] = useState(false);
-  const [llmOutput, setLlmOutput] = useState<string>("");
+  const [responseBoxOpen, setResponseBoxOpen] = useState(false);
+  const [virtualStep, setVirtualStep] = useState(0);
+  const [fullLlmOutput, setFullLlmOutput] = useState<string>("");
+  const [displayedLlmOutput, setDisplayedLlmOutput] = useState<string>("");
+  const [isStreamingText, setIsStreamingText] = useState(false);
+
+  const virtualTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const streamTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const runGenerationRef = useRef(0);
+
+  function clearVirtualTimer() {
+    if (virtualTimerRef.current) {
+      clearInterval(virtualTimerRef.current);
+      virtualTimerRef.current = null;
+    }
+  }
+
+  function clearStreamTimer() {
+    if (streamTimerRef.current) {
+      clearInterval(streamTimerRef.current);
+      streamTimerRef.current = null;
+    }
+  }
+
+  function resetResponsePanel() {
+    runGenerationRef.current += 1;
+    clearVirtualTimer();
+    clearStreamTimer();
+    setIsStreamingText(false);
+    setVirtualStep(0);
+    setFullLlmOutput("");
+    setDisplayedLlmOutput("");
+    setResponseBoxOpen(false);
+  }
+
+  function startStreamMarkdown(markdownText: string, genId: number) {
+    clearStreamTimer();
+    if (!markdownText) {
+      setDisplayedLlmOutput("");
+      setIsStreamingText(false);
+      return;
+    }
+
+    setDisplayedLlmOutput("");
+    setIsStreamingText(true);
+
+    let cursor = 0;
+    const total = markdownText.length;
+    const stepSize = total > 1800 ? 8 : total > 600 ? 4 : 2;
+
+    streamTimerRef.current = setInterval(() => {
+      if (runGenerationRef.current !== genId) {
+        clearStreamTimer();
+        return;
+      }
+
+      cursor = Math.min(total, cursor + stepSize);
+      setDisplayedLlmOutput(markdownText.slice(0, cursor));
+
+      if (cursor >= total) {
+        clearStreamTimer();
+        setIsStreamingText(false);
+      }
+    }, 18);
+  }
+
+  useEffect(() => {
+    return () => {
+      clearVirtualTimer();
+      clearStreamTimer();
+    };
+  }, []);
 
   useEffect(() => {
     dispatch(
@@ -206,9 +493,30 @@ export function TerminalDashboard({
   async function runLlmTest(e: React.FormEvent) {
     e.preventDefault();
     if (isLocked || running) return;
+
+    runGenerationRef.current += 1;
+    const genId = runGenerationRef.current;
+
+    clearVirtualTimer();
+    clearStreamTimer();
+    setIsStreamingText(false);
+    setFullLlmOutput("");
+    setDisplayedLlmOutput("");
+    setResponseBoxOpen(true);
+    setVirtualStep(1);
+
+    virtualTimerRef.current = setInterval(() => {
+      if (runGenerationRef.current !== genId) {
+        clearVirtualTimer();
+        return;
+      }
+      setVirtualStep((prev) => (prev < VIRTUAL_LOAD_LINES.length ? prev + 1 : prev));
+    }, 320);
+
     dispatch(setRunning(true));
     const t0 = performance.now();
     dispatch(appendLog(`[POST /api/llm/test] model=${model} prompt="${prompt}"`));
+
     try {
       const res = await fetch("/api/llm/test", {
         method: "POST",
@@ -217,27 +525,44 @@ export function TerminalDashboard({
       });
       const elapsed = Math.round(performance.now() - t0);
       dispatch(setLatencyMs(elapsed));
+
+      clearVirtualTimer();
+      if (runGenerationRef.current !== genId) return;
+
       if (res.status === 401) {
+        resetResponsePanel();
         dispatch(clearSessionState());
         return;
       }
+
       const text = await res.text();
-      const formatted = formatLlmOutput(text);
-      setLlmOutput(formatted);
+      const formatted = extractLlmMarkdown(text);
+      setFullLlmOutput(formatted);
+      startStreamMarkdown(formatted, genId);
+
       dispatch(
         appendLog(
-          `[RES /api/llm/test] (${res.status}, ${elapsed}ms) -> rendered (${formatted.length} chars)`
+          `[RES /api/llm/test] (${res.status}, ${elapsed}ms) -> streaming (${formatted.length} chars)`
         )
       );
     } catch (err) {
-      dispatch(appendLog(`[ERR /api/llm/test] -> ${(err as Error).message}`));
+      clearVirtualTimer();
+      if (runGenerationRef.current !== genId) return;
+      const errMsg = `[ERR /api/llm/test] -> ${(err as Error).message}`;
+      dispatch(appendLog(errMsg));
+      setFullLlmOutput(errMsg);
+      startStreamMarkdown(errMsg, genId);
     } finally {
-      dispatch(setRunning(false));
+      clearVirtualTimer();
+      if (runGenerationRef.current === genId) {
+        dispatch(setRunning(false));
+      }
     }
   }
 
   async function handleLogout() {
     setDrawerOpen(false);
+    resetResponsePanel();
     await fetch("/api/auth/logout", { method: "POST" }).catch(() => {});
     dispatch(clearSessionState());
     dispatch(setUser(null));
@@ -309,7 +634,6 @@ export function TerminalDashboard({
   return (
     <MotionConfig reducedMotion="user">
       <div className="relative min-h-screen overflow-x-clip bg-zinc-950 text-zinc-100 selection:bg-cyan-500/30 selection:text-cyan-200">
-        {/* Subtle background grid */}
         <div
           aria-hidden="true"
           className="pointer-events-none fixed inset-0 bg-[linear-gradient(to_right,rgba(255,255,255,0.025)_1px,transparent_1px),linear-gradient(to_bottom,rgba(255,255,255,0.025)_1px,transparent_1px)] bg-[size:32px_32px]"
@@ -377,7 +701,6 @@ export function TerminalDashboard({
 
           {/* BODY SHELL: 2. SIDEBAR (lg+) + MAIN CONTENT */}
           <div className="mx-auto flex w-full max-w-7xl flex-1 gap-6 px-4 pt-4 pb-24 sm:px-6 sm:pt-6 lg:pb-8 lg:px-8">
-            {/* Desktop Sidebar */}
             <aside className="hidden w-64 shrink-0 lg:block">
               <div className="sticky top-20 space-y-4 rounded-2xl border border-zinc-800/90 bg-zinc-900/65 p-3.5 backdrop-blur-md">
                 <div className="px-2 pt-1">
@@ -435,9 +758,7 @@ export function TerminalDashboard({
               </div>
             </aside>
 
-            {/* Main Content Area */}
             <main className="min-w-0 flex-1 space-y-4 sm:space-y-5">
-              {/* Responsive KPI Cards */}
               <BlurFade delay={0.04} inView>
                 <section className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 xl:grid-cols-4">
                   <MagicSpotlightCard className="p-4">
@@ -454,7 +775,7 @@ export function TerminalDashboard({
                     >
                       {healthStatus}
                     </div>
-                    <p className="mt-1 text-xs text-zinc-400">Stack & queue status</p>
+                    <p className="mt-1 text-xs text-zinc-400">Stack &amp; queue status</p>
                   </MagicSpotlightCard>
 
                   <MagicSpotlightCard className="p-4">
@@ -490,13 +811,12 @@ export function TerminalDashboard({
                       <span className="text-xs font-normal text-zinc-400">lines</span>
                     </div>
                     <p className="mt-1 text-xs text-zinc-400">
-                      {running ? "Running test..." : "Idle"}
+                      {running ? "Running test..." : isStreamingText ? "Streaming..." : "Idle"}
                     </p>
                   </MagicSpotlightCard>
                 </section>
               </BlurFade>
 
-              {/* Section Switcher */}
               <AnimatePresence mode="wait">
                 {activeNav === "console" && (
                   <motion.div
@@ -507,41 +827,83 @@ export function TerminalDashboard({
                     transition={{ duration: 0.2 }}
                     className="space-y-4"
                   >
+                    {/* 1. LLM Response Card */}
+                    {responseBoxOpen && (
+                      <section className="overflow-hidden rounded-2xl border border-emerald-500/30 bg-zinc-950/95 shadow-xl">
+                        <div className="flex items-center justify-between gap-2 border-b border-zinc-800/80 bg-zinc-900/70 px-4 py-2.5 font-mono text-xs text-zinc-300">
+                          <span className="flex items-center gap-2 text-emerald-400">
+                            <span>llm.response</span>
+                            <span className="text-zinc-500">({model})</span>
+                            {running && (
+                              <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] text-amber-300">
+                                loading
+                              </span>
+                            )}
+                            {!running && isStreamingText && (
+                              <span className="rounded bg-cyan-500/15 px-1.5 py-0.5 text-[10px] text-cyan-300">
+                                typing
+                              </span>
+                            )}
+                          </span>
+                          <div className="flex items-center gap-2">
+                            <SmallCopyButton text={fullLlmOutput} title="Copy response" />
+                            <button
+                              type="button"
+                              onClick={resetResponsePanel}
+                              className="rounded-md px-2 py-1 text-[11px] text-zinc-400 transition hover:bg-zinc-800 hover:text-zinc-200"
+                            >
+                              Clear
+                            </button>
+                          </div>
+                        </div>
+
+                        {running ? (
+                          <VirtualLoadingLines activeModel={model} visibleCount={virtualStep} />
+                        ) : (
+                          <MarkdownOutputView
+                            content={displayedLlmOutput}
+                            isTyping={isStreamingText}
+                          />
+                        )}
+                      </section>
+                    )}
+
+                    {/* 2. Horizontal Chat Input Bar below llm.response */}
                     <form
                       onSubmit={runLlmTest}
-                      className="grid grid-cols-1 gap-3 rounded-2xl border border-zinc-800/90 bg-zinc-900/70 p-3.5 backdrop-blur-md sm:p-4 lg:grid-cols-12"
+                      className="flex flex-col gap-2.5 rounded-2xl border border-zinc-800/90 bg-zinc-900/70 p-3 backdrop-blur-md sm:flex-row sm:items-end"
                     >
-                      <div className="lg:col-span-3">
-                        <label className="mb-1 block font-mono text-[11px] uppercase tracking-wider text-zinc-400">
+                      <div className="shrink-0 sm:w-40">
+                        <label className="mb-1 block font-mono text-[10px] uppercase tracking-wider text-zinc-400">
                           Model
                         </label>
                         <input
                           value={model}
                           onChange={(e) => dispatch(setModel(e.target.value))}
                           placeholder="model (e.g. fast-llm)"
-                          className="min-h-11 w-full rounded-xl border border-zinc-700/90 bg-zinc-950/90 px-3.5 py-2 font-mono text-xs text-zinc-100 outline-none transition focus:border-cyan-400"
+                          className="min-h-10 w-full rounded-xl border border-zinc-700/90 bg-zinc-950/90 px-3 py-2 font-mono text-xs text-zinc-100 outline-none transition focus:border-cyan-400"
                         />
                       </div>
 
-                      <div className="lg:col-span-6">
-                        <label className="mb-1 block font-mono text-[11px] uppercase tracking-wider text-zinc-400">
+                      <div className="min-w-0 flex-1">
+                        <label className="mb-1 block font-mono text-[10px] uppercase tracking-wider text-zinc-400">
                           Prompt
                         </label>
                         <input
                           value={prompt}
                           onChange={(e) => dispatch(setPrompt(e.target.value))}
                           placeholder="Enter prompt for /api/llm/test..."
-                          className="min-h-11 w-full rounded-xl border border-zinc-700/90 bg-zinc-950/90 px-3.5 py-2 font-mono text-xs text-zinc-100 outline-none transition focus:border-cyan-400"
+                          className="min-h-10 w-full rounded-xl border border-zinc-700/90 bg-zinc-950/90 px-3.5 py-2 font-mono text-xs text-zinc-100 outline-none transition focus:border-cyan-400"
                         />
                       </div>
 
-                      <div className="flex flex-col gap-2 sm:flex-row lg:col-span-3 lg:items-end">
+                      <div className="flex shrink-0 items-center gap-2">
                         <motion.button
                           type="submit"
                           disabled={running}
                           whileHover={{ scale: 1.015 }}
                           whileTap={{ scale: 0.97 }}
-                          className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-emerald-400 px-4 py-2 font-mono text-xs font-semibold text-zinc-950 transition hover:bg-emerald-300 disabled:opacity-50"
+                          className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl bg-emerald-400 px-4 py-2 font-mono text-xs font-semibold text-zinc-950 transition hover:bg-emerald-300 disabled:opacity-50"
                         >
                           <Play className="h-3.5 w-3.5" />
                           <span>{running ? "RUNNING..." : "RUN /llm/test"}</span>
@@ -553,7 +915,7 @@ export function TerminalDashboard({
                           whileHover={{ scale: 1.02 }}
                           whileTap={{ scale: 0.97 }}
                           onClick={checkHealth}
-                          className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-zinc-700 bg-zinc-950/90 px-3.5 py-2 font-mono text-xs font-medium text-zinc-200 transition hover:border-cyan-500/40 hover:bg-zinc-800/80 disabled:opacity-50"
+                          className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl border border-zinc-700 bg-zinc-950/90 px-3 py-2 font-mono text-xs font-medium text-zinc-200 transition hover:border-cyan-500/40 hover:bg-zinc-800/80 disabled:opacity-50"
                         >
                           <RefreshCw
                             className={`h-3.5 w-3.5 ${checkingHealth ? "animate-spin" : ""}`}
@@ -563,27 +925,7 @@ export function TerminalDashboard({
                       </div>
                     </form>
 
-                    {llmOutput && (
-                      <section className="mb-4 overflow-hidden rounded-2xl border border-emerald-500/30 bg-zinc-950/95 shadow-xl">
-                        <div className="flex items-center justify-between border-b border-zinc-800/80 bg-zinc-900/70 px-4 py-2.5 font-mono text-xs text-zinc-300">
-                          <span className="flex items-center gap-2 text-emerald-400">
-                            <span>llm.response</span>
-                            <span className="text-zinc-500">({model})</span>
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => setLlmOutput("")}
-                            className="text-[11px] text-zinc-400 hover:text-zinc-200"
-                          >
-                            Clear
-                          </button>
-                        </div>
-                        <div className="max-h-[360px] overflow-y-auto p-4 text-sm leading-7 text-zinc-100 whitespace-pre-line break-words">
-                          {llmOutput}
-                        </div>
-                      </section>
-                    )}
-
+                    {/* 3. Console Log */}
                     <section className="overflow-hidden rounded-2xl border border-zinc-800/90 bg-black/90 shadow-xl">
                       <div className="flex items-center justify-between border-b border-zinc-800/80 bg-zinc-900/60 px-4 py-2.5 font-mono text-xs text-zinc-400">
                         <span className="flex items-center gap-2">
@@ -627,7 +969,7 @@ export function TerminalDashboard({
                       <div className="flex flex-wrap items-center justify-between gap-3">
                         <div>
                           <h2 className="font-mono text-sm font-semibold text-zinc-100">
-                            Service Telemetry & Health Probe
+                            Service Telemetry &amp; Health Probe
                           </h2>
                           <p className="mt-1 text-xs text-zinc-400">
                             Check real-time status from <code className="text-zinc-200">/api/stack/health</code>.
@@ -673,7 +1015,7 @@ export function TerminalDashboard({
                   >
                     <MagicSpotlightCard className="p-5">
                       <h2 className="font-mono text-sm font-semibold text-zinc-100">
-                        Proxy Endpoints & Active Session
+                        Proxy Endpoints &amp; Active Session
                       </h2>
                       <ul className="mt-4 divide-y divide-zinc-800/80 font-mono text-xs">
                         <li className="flex items-center justify-between gap-2 py-2.5">
@@ -695,10 +1037,9 @@ export function TerminalDashboard({
               </AnimatePresence>
             </main>
           </div>
-
         </motion.div>
 
-        {/* 3. FIXED BOTTOM NAVIGATION (Outside transformed/filtered motion.div) */}
+        {/* 3. FIXED BOTTOM NAVIGATION */}
         <nav
           aria-label="Bottom navigation"
           style={{ paddingBottom: "env(safe-area-inset-bottom, 0px)" }}
@@ -729,7 +1070,6 @@ export function TerminalDashboard({
               );
             })}
 
-            {/* Hamburger Menu Button inside Bottom Nav */}
             <button
               type="button"
               aria-label="Open menu drawer"
