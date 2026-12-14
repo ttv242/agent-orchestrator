@@ -68,6 +68,11 @@ services:
       - ALL
     security_opt:
       - no-new-privileges:true
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 512M
     command: ["sleep", "infinity"]
     networks:
       - sandbox_net
