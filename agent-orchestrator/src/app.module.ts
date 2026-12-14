@@ -1,7 +1,38 @@
 import { Module } from '@nestjs/common';
+import { ConfigModule, ConfigService } from '@nestjs/config';
+import { MongooseModule } from '@nestjs/mongoose';
+import * as Joi from 'joi';
 import { AppController } from './app.controller';
+import { retryWithBackoff } from './common/retry.util';
+import { LlmService } from './llm/llm.service';
 
 @Module({
+  imports: [
+    ConfigModule.forRoot({
+      isGlobal: true,
+      validationSchema: Joi.object({
+        NODE_ENV: Joi.string()
+          .valid('development', 'production', 'test')
+          .default('production'),
+        PORT: Joi.number().default(3000),
+        MONGO_URI: Joi.string().required(),
+        REDIS_HOST: Joi.string().required(),
+        REDIS_PORT: Joi.number().default(6379),
+        REDIS_PASSWORD: Joi.string().required(),
+        RABBITMQ_URL: Joi.string().required(),
+        LITELLM_BASE_URL: Joi.string().uri().required(),
+        LITELLM_MASTER_KEY: Joi.string().required(),
+      }),
+    }),
+    MongooseModule.forRootAsync({
+      inject: [ConfigService],
+      useFactory: async (config: ConfigService) => {
+        const uri = config.getOrThrow<string>('MONGO_URI');
+        return retryWithBackoff(async () => ({ uri }), 5, 1000);
+      },
+    }),
+  ],
   controllers: [AppController],
+  providers: [LlmService],
 })
 export class AppModule {}

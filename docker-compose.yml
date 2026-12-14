@@ -63,7 +63,7 @@ services:
 
   orchestrator:
     build:
-      context: ./orchestrator
+      context: ./agent-orchestrator
       dockerfile: Dockerfile
     restart: unless-stopped
     logging: *default-logging
