@@ -61,6 +61,7 @@ services:
     networks:
       - app_net
 
+      - data_net
   orchestrator:
     build:
       context: ./agent-orchestrator
