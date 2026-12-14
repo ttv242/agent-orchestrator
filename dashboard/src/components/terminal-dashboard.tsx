@@ -99,6 +99,34 @@ const NAV_ITEMS: {
   },
 ];
 
+function formatLlmOutput(rawText: string): string {
+  try {
+    const parsed = JSON.parse(rawText);
+    const candidate =
+      typeof parsed?.output === "string"
+        ? parsed.output
+        : typeof parsed?.response === "string"
+        ? parsed.response
+        : typeof parsed?.message === "string"
+        ? parsed.message
+        : rawText;
+
+    return candidate
+      .replace(/\r\n/g, "\n")
+      .replace(/\\n/g, "\n")
+      .replace(/\\t/g, "  ")
+      .replace(/\*\*/g, "")
+      .trim();
+  } catch {
+    return rawText
+      .replace(/\r\n/g, "\n")
+      .replace(/\\n/g, "\n")
+      .replace(/\\t/g, "  ")
+      .replace(/\*\*/g, "")
+      .trim();
+  }
+}
+
 export function TerminalDashboard({
   initialUser,
   authError,
@@ -122,6 +150,7 @@ export function TerminalDashboard({
   const [activeNav, setActiveNav] = useState<NavSection>("console");
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [checkingHealth, setCheckingHealth] = useState(false);
+  const [llmOutput, setLlmOutput] = useState<string>("");
 
   useEffect(() => {
     dispatch(
@@ -193,7 +222,13 @@ export function TerminalDashboard({
         return;
       }
       const text = await res.text();
-      dispatch(appendLog(`[RES /api/llm/test] (${res.status}, ${elapsed}ms): ${text}`));
+      const formatted = formatLlmOutput(text);
+      setLlmOutput(formatted);
+      dispatch(
+        appendLog(
+          `[RES /api/llm/test] (${res.status}, ${elapsed}ms) -> rendered (${formatted.length} chars)`
+        )
+      );
     } catch (err) {
       dispatch(appendLog(`[ERR /api/llm/test] -> ${(err as Error).message}`));
     } finally {
@@ -527,6 +562,27 @@ export function TerminalDashboard({
                         </motion.button>
                       </div>
                     </form>
+
+                    {llmOutput && (
+                      <section className="mb-4 overflow-hidden rounded-2xl border border-emerald-500/30 bg-zinc-950/95 shadow-xl">
+                        <div className="flex items-center justify-between border-b border-zinc-800/80 bg-zinc-900/70 px-4 py-2.5 font-mono text-xs text-zinc-300">
+                          <span className="flex items-center gap-2 text-emerald-400">
+                            <span>llm.response</span>
+                            <span className="text-zinc-500">({model})</span>
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setLlmOutput("")}
+                            className="text-[11px] text-zinc-400 hover:text-zinc-200"
+                          >
+                            Clear
+                          </button>
+                        </div>
+                        <div className="max-h-[360px] overflow-y-auto p-4 text-sm leading-7 text-zinc-100 whitespace-pre-line break-words">
+                          {llmOutput}
+                        </div>
+                      </section>
+                    )}
 
                     <section className="overflow-hidden rounded-2xl border border-zinc-800/90 bg-black/90 shadow-xl">
                       <div className="flex items-center justify-between border-b border-zinc-800/80 bg-zinc-900/60 px-4 py-2.5 font-mono text-xs text-zinc-400">
