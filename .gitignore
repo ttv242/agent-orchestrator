@@ -1,0 +1,15 @@
+.env
+.env.*
+!.env.example
+*.bak
+*.log
+node_modules/
+agent-orchestrator/node_modules/
+agent-orchestrator/dist/
+dist/
+__pycache__/
+*.pyc
+.DS_Store
+layer-3-queue/rabbitmq/
+layer-3-queue/redis/
+layer-4-data/mongodb/
