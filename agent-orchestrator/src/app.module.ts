@@ -3,6 +3,9 @@ import { ConfigModule, ConfigService } from '@nestjs/config';
 import { MongooseModule } from '@nestjs/mongoose';
 import * as Joi from 'joi';
 import { AppController } from './app.controller';
+import { AuthController } from './auth/auth.controller';
+import { AuthService } from './auth/auth.service';
+import { User, UserSchema } from './auth/user.schema';
 import { retryWithBackoff } from './common/retry.util';
 import { InfraModule } from './infra/infra.module';
 import { LlmTestLog, LlmTestLogSchema } from './llm/llm-test-log.schema';
@@ -21,6 +24,7 @@ const nonPlaceholderSecret = Joi.string()
   imports: [
     ConfigModule.forRoot({
       isGlobal: true,
+      envFilePath: [".env", "../.env", "/root/workspaces/.env"],
       validationSchema: Joi.object({
         NODE_ENV: Joi.string()
           .valid('development', 'production', 'test')
@@ -33,6 +37,16 @@ const nonPlaceholderSecret = Joi.string()
         RABBITMQ_URL: Joi.string().required(),
         LITELLM_BASE_URL: Joi.string().uri().required(),
         LITELLM_MASTER_KEY: nonPlaceholderSecret,
+        GOOGLE_CLIENT_ID: Joi.string().required(),
+        GOOGLE_CLIENT_SECRET: Joi.string().required(),
+        SUPER_ADMIN_EMAIL: Joi.string().email().optional(),
+        PUBLIC_BASE_URL: Joi.string().uri().optional(),
+        RESEND_API_KEY: Joi.string().allow('').optional(),
+        MAIL_FROM: Joi.string().allow('').optional(),
+        SMTP_HOST: Joi.string().allow('').optional(),
+        SMTP_PORT: Joi.number().optional(),
+        SMTP_USER: Joi.string().allow('').optional(),
+        SMTP_PASS: Joi.string().allow('').optional(),
       }),
     }),
     MongooseModule.forRootAsync({
@@ -42,10 +56,13 @@ const nonPlaceholderSecret = Joi.string()
         return retryWithBackoff(async () => ({ uri }), 5, 1000);
       },
     }),
-    MongooseModule.forFeature([{ name: LlmTestLog.name, schema: LlmTestLogSchema }]),
+    MongooseModule.forFeature([
+      { name: LlmTestLog.name, schema: LlmTestLogSchema },
+      { name: User.name, schema: UserSchema },
+    ]),
     InfraModule,
   ],
-  controllers: [AppController],
-  providers: [LlmService],
+  controllers: [AppController, AuthController],
+  providers: [LlmService, AuthService],
 })
 export class AppModule {}
