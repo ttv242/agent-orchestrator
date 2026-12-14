@@ -1,0 +1,46 @@
+name: Gemini Code & PR Review
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  gemini-review:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Collect diff and changed files
+        id: changes
+        shell: bash
+        run: |
+          set -e
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            BASE_SHA="${{ github.event.pull_request.base.sha }}"
+            HEAD_SHA="${{ github.event.pull_request.head.sha }}"
+            git diff --stat "$BASE_SHA" "$HEAD_SHA" > diff_stat.txt || true
+            git diff "$BASE_SHA" "$HEAD_SHA" -- . ":(exclude)*.lock" ":(exclude)package-lock.json" > changes.diff || true
+          else
+            git show --stat HEAD > diff_stat.txt || true
+            git show HEAD -- . ":(exclude)*.lock" ":(exclude)package-lock.json" > changes.diff || true
+          fi
+          head -c 60000 changes.diff > changes-truncated.diff || true
+
+      - name: Run Gemini review
+        id: review
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        shell: bash
+        run: |
+          set -e
+          python3 - @<'PY
