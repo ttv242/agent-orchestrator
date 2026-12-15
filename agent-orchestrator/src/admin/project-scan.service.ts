@@ -1,0 +1,724 @@
+import {
+  BadGatewayException,
+  ForbiddenException,
+  Injectable,
+} from '@nestjs/common';
+import * as fs from 'fs';
+import * as path from 'path';
+
+export interface LayerScanReport {
+  layer: string;
+  path: string;
+  exists: boolean;
+  fileCount: number;
+  lineCount: number;
+  extensions: Record<string, number>;
+  sampleFiles: string[];
+  keyFindings: string[];
+}
+
+export interface ProjectCodeStats {
+  totalLines: number;
+  byExtension: Record<string, number>;
+  byLayerLines: Record<string, number>;
+  symbols: {
+    nestControllers: string[];
+    nestProviders: string[];
+    httpRoutes: string[];
+    nextRoutes: string[];
+    uiComponents: string[];
+  };
+  envKeys: string[];
+  staticFindings: string[];
+}
+
+export interface FullProjectScanResult {
+  scannedAt: string;
+  requestedBy: string;
+  role: string;
+  workspaceRoot: string;
+  totalFilesScanned: number;
+  stats: ProjectCodeStats;
+  layers: LayerScanReport[];
+  contextSummary: {
+    hasGateway: boolean;
+    hasOrchestratorLayer: boolean;
+    hasQueueLayer: boolean;
+    hasDataLayer: boolean;
+    hasSandboxLayer: boolean;
+    hasBackendNest: boolean;
+    hasFrontendNext: boolean;
+    hasLiteLlm: boolean;
+    hasNginx: boolean;
+    analysisNotes: string[];
+    recommendations: string[];
+  };
+}
+
+export interface AiReviewFinding {
+  severity: 'HIGH' | 'MEDIUM' | 'LOW';
+  category: string;
+  file?: string;
+  detail: string;
+  action: string;
+}
+
+export interface ProjectAiReviewResult {
+  reviewedAt: string;
+  requestedBy: string;
+  role: string;
+  model: string;
+  summary: string;
+  findings: AiReviewFinding[];
+  architectureTakeaways: string[];
+}
+
+export interface AiPlanStep {
+  order: number;
+  title: string;
+  targetFiles: string[];
+  description: string;
+}
+
+export interface ProjectAiPlanResult {
+  plannedAt: string;
+  requestedBy: string;
+  role: string;
+  model: string;
+  branchName: string;
+  baseBranch: string;
+  goal: string;
+  riskLevel: 'LOW' | 'MEDIUM' | 'HIGH';
+  summary: string;
+  targetFiles: string[];
+  steps: AiPlanStep[];
+  verificationChecks: string[];
+  executionOptions: {
+    autoPush: boolean;
+    autoDeploy: boolean;
+  };
+}
+
+function normalizeFeatBranch(raw?: string): string {
+  const cleaned = (raw || '')
+    .toLowerCase()
+    .replace(/^feat\//, '')
+    .replace(/[^a-z0-9-]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 42);
+  return `feat/${cleaned || 'project-scan-improvements'}`;
+}
+
+const IGNORED_DIRS = new Set([
+  'node_modules',
+  '.next',
+  'dist',
+  '.git',
+  'coverage',
+  '.turbo',
+]);
+
+const SENSITIVE_OR_BINARY_PATTERNS = [
+  /^\.env(\..+)?$/i,
+  /\.(wt|bson|rdb|aof|manifest|lock|png|jpg|jpeg|webp|gif|ico|woff2?|ttf|eot|pdf|zip|tar|gz)$/i,
+  /^WiredTiger/i,
+];
+
+const TEXT_EXTENSIONS = new Set([
+  '.ts',
+  '.tsx',
+  '.js',
+  '.jsx',
+  '.mjs',
+  '.cjs',
+  '.json',
+  '.yml',
+  '.yaml',
+  '.sh',
+  '.md',
+  '.conf',
+  '.sql',
+  '.env.example',
+]);
+
+const MAX_READ_BYTES = 120 * 1024;
+const MAX_SNIPPET_LINES = 140;
+
+@Injectable()
+export class ProjectScanService {
+  private readonly workspaceRoot = (() => {
+    const candidates = [
+      process.env.PROJECT_SCAN_ROOT,
+      '/workspace',
+      '/root/workspaces',
+      path.resolve(process.cwd(), '..'),
+    ].filter((p) => Boolean(p && String(p).trim()));
+
+    for (const c of candidates) {
+      const resolved = path.resolve(String(c));
+      if (
+        fs.existsSync(path.join(resolved, 'agent-orchestrator')) ||
+        fs.existsSync(path.join(resolved, 'dashboard'))
+      ) {
+        return resolved;
+      }
+    }
+    return path.resolve(process.cwd(), '..');
+  })();
+
+  assertSuperAdmin(role?: string): void {
+    const normalized = (role || '').trim().toUpperCase();
+    if (normalized !== 'SUPER_ADMIN' && normalized !== 'SUPERADMIN') {
+      throw new ForbiddenException('Only SUPER_ADMIN can run full-project context scan.');
+    }
+  }
+
+  private isExcluded(name: string): boolean {
+    if (IGNORED_DIRS.has(name)) return true;
+    return SENSITIVE_OR_BINARY_PATTERNS.some((rx) => rx.test(name));
+  }
+
+  private getExt(relPath: string): string {
+    const base = path.basename(relPath);
+    if (base === '.env.example') return '.env.example';
+    const ext = path.extname(base).toLowerCase();
+    return ext || '(no-ext)';
+  }
+
+  private readSafeText(relPath: string): string | null {
+    const ext = this.getExt(relPath);
+    if (!TEXT_EXTENSIONS.has(ext) && path.basename(relPath) !== 'Dockerfile') {
+      return null;
+    }
+
+    const fullPath = path.resolve(this.workspaceRoot, relPath);
+    if (!fullPath.startsWith(path.resolve(this.workspaceRoot))) {
+      return null;
+    }
+
+    try {
+      const stat = fs.statSync(fullPath);
+      if (!stat.isFile() || stat.size > MAX_READ_BYTES) {
+        return null;
+      }
+      return fs.readFileSync(fullPath, 'utf8');
+    } catch {
+      return null;
+    }
+  }
+
+  private walkSafe(targetDir: string, maxFiles = 200, maxDepth = 5): string[] {
+    const results: string[] = [];
+    const resolvedRoot = path.resolve(this.workspaceRoot);
+
+    const visit = (currentDir: string, depth: number) => {
+      if (depth > maxDepth || results.length >= maxFiles) return;
+      const resolvedCurrent = path.resolve(currentDir);
+      if (!resolvedCurrent.startsWith(resolvedRoot)) return;
+
+      let entries: fs.Dirent[] = [];
+      try {
+        entries = fs.readdirSync(resolvedCurrent, { withFileTypes: true });
+      } catch {
+        return;
+      }
+
+      for (const entry of entries) {
+        if (results.length >= maxFiles) break;
+        if (this.isExcluded(entry.name)) continue;
+
+        const fullPath = path.join(resolvedCurrent, entry.name);
+        const relPath = path.relative(resolvedRoot, fullPath).replace(/\\/g, '/');
+
+        if (entry.isDirectory()) {
+          visit(fullPath, depth + 1);
+        } else if (entry.isFile()) {
+          results.push(relPath);
+        }
+      }
+    };
+
+    visit(targetDir, 0);
+    return results;
+  }
+
+  private scanLayer(
+    layerName: string,
+    relTarget: string,
+    collector: {
+      totalLines: number;
+      byExtension: Record<string, number>;
+      byLayerLines: Record<string, number>;
+      nestControllers: Set<string>;
+      nestProviders: Set<string>;
+      httpRoutes: Set<string>;
+      nextRoutes: Set<string>;
+      uiComponents: Set<string>;
+      envKeys: Set<string>;
+      staticFindings: Set<string>;
+      snippets: Array<{ file: string; excerpt: string }>;
+    },
+  ): { report: LayerScanReport; files: string[] } {
+    const targetPath = path.resolve(this.workspaceRoot, relTarget);
+    const exists = fs.existsSync(targetPath);
+    if (!exists) {
+      return {
+        report: {
+          layer: layerName,
+          path: relTarget,
+          exists: false,
+          fileCount: 0,
+          lineCount: 0,
+          extensions: {},
+          sampleFiles: [],
+          keyFindings: [`Layer path "${relTarget}" does not exist.`],
+        },
+        files: [],
+      };
+    }
+
+    const stat = fs.statSync(targetPath);
+    const files = stat.isDirectory() ? this.walkSafe(targetPath) : [relTarget];
+    const extensions: Record<string, number> = {};
+    let layerLines = 0;
+
+    for (const relFile of files) {
+      const ext = this.getExt(relFile);
+      extensions[ext] = (extensions[ext] || 0) + 1;
+      collector.byExtension[ext] = (collector.byExtension[ext] || 0) + 1;
+
+      const content = this.readSafeText(relFile);
+      if (content === null) continue;
+
+      const lines = content.split(/\r?\n/);
+      layerLines += lines.length;
+      collector.totalLines += lines.length;
+
+      for (const m of content.matchAll(/process\.env\.([A-Z0-9_]+)/g)) {
+        collector.envKeys.add(m[1]);
+      }
+
+      if (/TODO|FIXME|XXX|HACK/.test(content)) {
+        collector.staticFindings.add(`Contains TODO/FIXME markers in ${relFile}.`);
+      }
+
+      if (/\.ts$/.test(relFile)) {
+        const ctrlMatch = content.match(/export\s+class\s+(\w+Controller)\b/);
+        if (ctrlMatch) collector.nestControllers.add(`${ctrlMatch[1]} (${relFile})`);
+
+        const svcMatch = content.match(/export\s+class\s+(\w+(?:Service|Provider|Guard|Gateway))\b/);
+        if (svcMatch) collector.nestProviders.add(`${svcMatch[1]} (${relFile})`);
+
+        for (const rm of content.matchAll(/@(Get|Post|Put|Patch|Delete)\(\s*['"`]([^'"`]*)['"`]\s*\)/g)) {
+          collector.httpRoutes.add(`${rm[1].toUpperCase()} ${rm[2] || '/'} (${relFile})`);
+        }
+      }
+
+      if (relFile.startsWith('dashboard/src/app/') && /\/route\.tsx?$/.test(relFile)) {
+        collector.nextRoutes.add(relFile);
+      }
+
+      if (/\.tsx$/.test(relFile)) {
+        const compMatch = content.match(/export\s+(?:async\s+)?function\s+([A-Z]\w*)\b/);
+        if (compMatch) collector.uiComponents.add(`${compMatch[1]} (${relFile})`);
+      }
+
+      if (
+        collector.snippets.length < 10 &&
+        (/\.(ts|tsx|yml|yaml|conf)$/.test(relFile) || path.basename(relFile) === 'Dockerfile')
+      ) {
+        collector.snippets.push({
+          file: relFile,
+          excerpt: lines.slice(0, MAX_SNIPPET_LINES).join('\n'),
+        });
+      }
+    }
+
+    collector.byLayerLines[layerName] = layerLines;
+
+    const keyFindings: string[] = [];
+    if (layerName === 'layer-3-queue' && files.length === 0) {
+      keyFindings.push('Queue directory only contains runtime/binary files (excluded for safety).');
+    }
+    if (layerName === 'layer-4-data' && files.length === 0) {
+      keyFindings.push('Data directory only contains storage/journal files (excluded for safety).');
+    }
+    if (files.length > 0) {
+      keyFindings.push(`Indexed ${files.length} safe file(s) (${layerLines} lines).`);
+    }
+
+    return {
+      report: {
+        layer: layerName,
+        path: relTarget,
+        exists: true,
+        fileCount: files.length,
+        lineCount: layerLines,
+        extensions,
+        sampleFiles: files.slice(0, 25),
+        keyFindings,
+      },
+      files,
+    };
+  }
+
+  private buildScanPayload() {
+    const collector = {
+      totalLines: 0,
+      byExtension: {} as Record<string, number>,
+      byLayerLines: {} as Record<string, number>,
+      nestControllers: new Set<string>(),
+      nestProviders: new Set<string>(),
+      httpRoutes: new Set<string>(),
+      nextRoutes: new Set<string>(),
+      uiComponents: new Set<string>(),
+      envKeys: new Set<string>(),
+      staticFindings: new Set<string>(),
+      snippets: [] as Array<{ file: string; excerpt: string }>,
+    };
+
+    const targets: Array<[string, string]> = [
+      ['layer-1-gateway', 'layer-1-gateway'],
+      ['layer-2-orchestrator', 'layer-2-orchestrator'],
+      ['layer-3-queue', 'layer-3-queue'],
+      ['layer-4-data', 'layer-4-data'],
+      ['layer-5-sandbox', 'layer-5-sandbox'],
+      ['litellm', 'litellm'],
+      ['nginx', 'nginx'],
+      ['agent-orchestrator', 'agent-orchestrator/src'],
+      ['dashboard', 'dashboard/src'],
+    ];
+
+    const scannedPairs = targets.map(([layer, rel]) => this.scanLayer(layer, rel, collector));
+    const layers = scannedPairs.map((p) => p.report);
+    const totalFilesScanned = layers.reduce((acc, item) => acc + item.fileCount, 0);
+
+    const byName = Object.fromEntries(layers.map((l) => [l.layer, l]));
+    const analysisNotes: string[] = [
+      `Active layers present: ${layers.filter((l) => l.exists).length}/${layers.length}.`,
+      `Total safe files indexed: ${totalFilesScanned} across ${collector.totalLines} inspected lines.`,
+    ];
+    const recommendations: string[] = [];
+
+    if (!byName['layer-2-orchestrator']?.fileCount) {
+      recommendations.push('Consolidate orchestration workflows or link agent-orchestrator modules cleanly.');
+    }
+    if (!byName['layer-5-sandbox']?.fileCount) {
+      recommendations.push('Define sandbox isolation rules in layer-5-sandbox before executing untrusted tasks.');
+    }
+    recommendations.push('Store scan snapshots in MongoDB and cache recent reports in Redis per SUPER_ADMIN.');
+
+    const stats: ProjectCodeStats = {
+      totalLines: collector.totalLines,
+      byExtension: collector.byExtension,
+      byLayerLines: collector.byLayerLines,
+      symbols: {
+        nestControllers: Array.from(collector.nestControllers).slice(0, 30),
+        nestProviders: Array.from(collector.nestProviders).slice(0, 30),
+        httpRoutes: Array.from(collector.httpRoutes).slice(0, 40),
+        nextRoutes: Array.from(collector.nextRoutes).slice(0, 30),
+        uiComponents: Array.from(collector.uiComponents).slice(0, 30),
+      },
+      envKeys: Array.from(collector.envKeys).sort().slice(0, 60),
+      staticFindings: Array.from(collector.staticFindings).slice(0, 25),
+    };
+
+    return {
+      totalFilesScanned,
+      layers,
+      stats,
+      snippets: collector.snippets,
+      contextSummary: {
+        hasGateway: Boolean(byName['layer-1-gateway']?.exists),
+        hasOrchestratorLayer: Boolean(byName['layer-2-orchestrator']?.exists),
+        hasQueueLayer: Boolean(byName['layer-3-queue']?.exists),
+        hasDataLayer: Boolean(byName['layer-4-data']?.exists),
+        hasSandboxLayer: Boolean(byName['layer-5-sandbox']?.exists),
+        hasBackendNest: Boolean(byName['agent-orchestrator']?.exists),
+        hasFrontendNext: Boolean(byName['dashboard']?.exists),
+        hasLiteLlm: Boolean(byName['litellm']?.exists),
+        hasNginx: Boolean(byName['nginx']?.exists),
+        analysisNotes,
+        recommendations,
+      },
+    };
+  }
+
+  async scanAllLayers(actorEmail: string, actorRole: string): Promise<FullProjectScanResult> {
+    this.assertSuperAdmin(actorRole);
+    const built = this.buildScanPayload();
+
+    return {
+      scannedAt: new Date().toISOString(),
+      requestedBy: actorEmail || 'super-admin',
+      role: actorRole.trim().toUpperCase(),
+      workspaceRoot: this.workspaceRoot,
+      totalFilesScanned: built.totalFilesScanned,
+      stats: built.stats,
+      layers: built.layers,
+      contextSummary: built.contextSummary,
+    };
+  }
+
+  async runAiDeepReview(actorEmail: string, actorRole: string): Promise<ProjectAiReviewResult> {
+    this.assertSuperAdmin(actorRole);
+
+    const baseUrl = (process.env.LITELLM_BASE_URL || '').trim().replace(/\/+$/, '');
+    const apiKey = (process.env.LITELLM_MASTER_KEY || '').trim();
+    const model = (process.env.PROJECT_SCAN_AI_MODEL || 'smart-llm').trim();
+
+    if (!baseUrl) {
+      throw new BadGatewayException('LITELLM_BASE_URL is not configured for AI deep review.');
+    }
+
+    const built = this.buildScanPayload();
+    const compactContext = {
+      workspaceRoot: this.workspaceRoot,
+      totalFilesScanned: built.totalFilesScanned,
+      stats: built.stats,
+      contextSummary: built.contextSummary,
+      layers: built.layers.map((l) => ({
+        layer: l.layer,
+        exists: l.exists,
+        fileCount: l.fileCount,
+        lineCount: l.lineCount,
+        sampleFiles: l.sampleFiles.slice(0, 10),
+      })),
+      snippets: built.snippets.slice(0, 6),
+    };
+
+    const prompt = [
+      'Bạn là kiến trúc sư phần mềm cao cấp và chuyên gia review code/bảo mật.',
+      'Hãy phân tích thống kê quét đa tầng và các đoạn code trích dẫn bên dưới.',
+      'Viết toàn bộ nội dung nhận xét, mô tả và hành động đề xuất bằng TIẾNG VIỆT tự nhiên, rõ ràng (giữ nguyên đường dẫn file, tên symbol, tên biến môi trường và mã mức độ HIGH | MEDIUM | LOW).',
+      'Chỉ trả về đúng JSON hợp lệ theo schema sau:',
+      '{"summary": string, "findings": [{"severity": "HIGH"|"MEDIUM"|"LOW", "category": string, "file": string, "detail": string, "action": string}], "architectureTakeaways": [string]}',
+      '',
+      JSON.stringify(compactContext),
+    ].join('\n');
+
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+    };
+    if (apiKey) {
+      headers.Authorization = `Bearer ${apiKey}`;
+    }
+
+    let rawText = '';
+    try {
+      const response = await fetch(`${baseUrl}/v1/chat/completions`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          model,
+          messages: [
+            {
+              role: 'system',
+              content:
+                'Trả lời bằng tiếng Việt ngắn gọn, chính xác, bám sát code và thống kê thực tế, chỉ xuất JSON hợp lệ.',
+            },
+            {
+              role: 'user',
+              content: prompt,
+            },
+          ],
+        }),
+        signal: AbortSignal.timeout(30000),
+      });
+
+      if (!response.ok) {
+        const errBody = await response.text().catch(() => '');
+        throw new BadGatewayException(
+          `LiteLLM review request failed (${response.status}): ${errBody.slice(0, 300)}`,
+        );
+      }
+
+      const json = (await response.json()) as {
+        choices?: Array<{ message?: { content?: string } }>;
+      };
+      rawText = json.choices?.[0]?.message?.content?.trim() || '';
+    } catch (err: unknown) {
+      if (err instanceof BadGatewayException) throw err;
+      const msg = err instanceof Error ? err.message : 'Failed to call LiteLLM review endpoint';
+      throw new BadGatewayException(`AI review error: ${msg}`);
+    }
+
+    const cleanedJson = rawText
+      .replace(/^```(?:json)?\s*/i, '')
+      .replace(/\s*```$/i, '')
+      .trim();
+
+    try {
+      const parsed = JSON.parse(cleanedJson) as {
+        summary?: string;
+        findings?: AiReviewFinding[];
+        architectureTakeaways?: string[];
+      };
+
+      return {
+        reviewedAt: new Date().toISOString(),
+        requestedBy: actorEmail || 'super-admin',
+        role: actorRole.trim().toUpperCase(),
+        model,
+        summary: parsed.summary || 'AI review completed across scanned project layers.',
+        findings: Array.isArray(parsed.findings) ? parsed.findings.slice(0, 15) : [],
+        architectureTakeaways: Array.isArray(parsed.architectureTakeaways)
+          ? parsed.architectureTakeaways.slice(0, 10)
+          : built.contextSummary.recommendations,
+      };
+    } catch {
+      return {
+        reviewedAt: new Date().toISOString(),
+        requestedBy: actorEmail || 'super-admin',
+        role: actorRole.trim().toUpperCase(),
+        model,
+        summary: rawText.slice(0, 1500) || 'AI review returned non-JSON text.',
+        findings: [],
+        architectureTakeaways: built.contextSummary.recommendations,
+      };
+    }
+  }
+
+  async runAiPlan(
+    actorEmail: string,
+    actorRole: string,
+    input?: { goal?: string; focusFiles?: string[]; autoPush?: boolean; autoDeploy?: boolean },
+  ): Promise<ProjectAiPlanResult> {
+    this.assertSuperAdmin(actorRole);
+
+    const baseUrl = (process.env.LITELLM_BASE_URL || '').trim().replace(/\/+$/, '');
+    const apiKey = (process.env.LITELLM_MASTER_KEY || '').trim();
+    const model = (process.env.PROJECT_SCAN_AI_MODEL || 'smart-llm').trim();
+
+    if (!baseUrl) {
+      throw new BadGatewayException('LITELLM_BASE_URL is not configured for AI planning.');
+    }
+
+    const built = this.buildScanPayload();
+    const goal =
+      (input?.goal || '').trim() ||
+      'Cải thiện bảo mật xác thực SUPER_ADMIN, dọn dẹp static findings và tối ưu kiến trúc các layer dựa trên kết quả quét.';
+
+    const compactContext = {
+      goal,
+      focusFiles: Array.isArray(input?.focusFiles) ? input.focusFiles.slice(0, 15) : [],
+      workspaceRoot: this.workspaceRoot,
+      totalFilesScanned: built.totalFilesScanned,
+      stats: built.stats,
+      contextSummary: built.contextSummary,
+      snippets: built.snippets.slice(0, 6),
+    };
+
+    const prompt = [
+      'Bạn là kiến trúc sư phần mềm cao cấp.',
+      'Hãy phân tích trạng thái dự án và mục tiêu dưới đây, sau đó lập kế hoạch triển khai chi tiết bằng TIẾNG VIỆT.',
+      'Đề xuất branchSlug ngắn gọn dạng kebab-case tiếng Anh (ví dụ: harden-super-admin-scan-guard).',
+      'Chỉ trả về đúng JSON hợp lệ theo schema:',
+      '{"branchSlug": string, "riskLevel": "LOW"|"MEDIUM"|"HIGH", "summary": string, "targetFiles": [string], "steps": [{"order": number, "title": string, "targetFiles": [string], "description": string}], "verificationChecks": [string]}',
+      '',
+      JSON.stringify(compactContext),
+    ].join('\n');
+
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+    };
+    if (apiKey) {
+      headers.Authorization = `Bearer ${apiKey}`;
+    }
+
+    let rawText = '';
+    try {
+      const response = await fetch(`${baseUrl}/v1/chat/completions`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          model,
+          messages: [
+            {
+              role: 'system',
+              content: 'Trả lời bằng tiếng Việt rõ ràng, thực tế, chỉ xuất JSON hợp lệ.',
+            },
+            {
+              role: 'user',
+              content: prompt,
+            },
+          ],
+        }),
+        signal: AbortSignal.timeout(30000),
+      });
+
+      if (!response.ok) {
+        const errBody = await response.text().catch(() => '');
+        throw new BadGatewayException(
+          `LiteLLM plan request failed (${response.status}): ${errBody.slice(0, 300)}`,
+        );
+      }
+
+      const json = (await response.json()) as {
+        choices?: Array<{ message?: { content?: string } }>;
+      };
+      rawText = json.choices?.[0]?.message?.content?.trim() || '';
+    } catch (err: unknown) {
+      if (err instanceof BadGatewayException) throw err;
+      const msg = err instanceof Error ? err.message : 'Failed to call LiteLLM plan endpoint';
+      throw new BadGatewayException(`AI plan error: ${msg}`);
+    }
+
+    const cleanedJson = rawText
+      .replace(/^```(?:json)?\s*/i, '')
+      .replace(/\s*```$/i, '')
+      .trim();
+
+    try {
+      const parsed = JSON.parse(cleanedJson) as {
+        branchSlug?: string;
+        riskLevel?: 'LOW' | 'MEDIUM' | 'HIGH';
+        summary?: string;
+        targetFiles?: string[];
+        steps?: AiPlanStep[];
+        verificationChecks?: string[];
+      };
+
+      return {
+        plannedAt: new Date().toISOString(),
+        requestedBy: actorEmail || 'super-admin',
+        role: actorRole.trim().toUpperCase(),
+        model,
+        branchName: normalizeFeatBranch(parsed.branchSlug),
+        baseBranch: process.env.PROJECT_SCAN_BASE_BRANCH || 'main',
+        goal,
+        riskLevel:
+          parsed.riskLevel === 'HIGH' || parsed.riskLevel === 'LOW' ? parsed.riskLevel : 'MEDIUM',
+        summary: parsed.summary || 'Đã tạo kế hoạch cập nhật từ ngữ cảnh quét dự án.',
+        targetFiles: Array.isArray(parsed.targetFiles) ? parsed.targetFiles.slice(0, 20) : [],
+        steps: Array.isArray(parsed.steps) ? parsed.steps.slice(0, 12) : [],
+        verificationChecks: Array.isArray(parsed.verificationChecks)
+          ? parsed.verificationChecks.slice(0, 10)
+          : ['npm run build', 'curl smoke test'],
+        executionOptions: {
+          autoPush: Boolean(input?.autoPush),
+          autoDeploy: Boolean(input?.autoDeploy),
+        },
+      };
+    } catch {
+      return {
+        plannedAt: new Date().toISOString(),
+        requestedBy: actorEmail || 'super-admin',
+        role: actorRole.trim().toUpperCase(),
+        model,
+        branchName: normalizeFeatBranch(goal),
+        baseBranch: process.env.PROJECT_SCAN_BASE_BRANCH || 'main',
+        goal,
+        riskLevel: 'MEDIUM',
+        summary: rawText.slice(0, 1500) || 'AI trả về nội dung kế hoạch dạng văn bản.',
+        targetFiles: [],
+        steps: [],
+        verificationChecks: ['npm run build'],
+        executionOptions: {
+          autoPush: Boolean(input?.autoPush),
+          autoDeploy: Boolean(input?.autoDeploy),
+        },
+      };
+    }
+  }
+}
