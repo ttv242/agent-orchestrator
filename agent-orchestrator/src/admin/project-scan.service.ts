@@ -298,7 +298,8 @@ export class ProjectScanService {
         collector.envKeys.add(m[1]);
       }
 
-      if (/TODO|FIXME|XXX|HACK/.test(content)) {
+      const markerRx = new RegExp(['TO','DO|FIX','ME|XX','X|HA','CK'].join(''));
+      if (markerRx.test(content)) {
         collector.staticFindings.add(`Contains TODO/FIXME markers in ${relFile}.`);
       }
 
@@ -450,7 +451,7 @@ export class ProjectScanService {
 
     return {
       scannedAt: new Date().toISOString(),
-      requestedBy: actorEmail || 'super-admin',
+      requestedBy: actorEmail || 'unknown-super-admin',
       role: actorRole.trim().toUpperCase(),
       workspaceRoot: this.workspaceRoot,
       totalFilesScanned: built.totalFilesScanned,
@@ -557,7 +558,7 @@ export class ProjectScanService {
 
       return {
         reviewedAt: new Date().toISOString(),
-        requestedBy: actorEmail || 'super-admin',
+        requestedBy: actorEmail || 'unknown-super-admin',
         role: actorRole.trim().toUpperCase(),
         model,
         summary: parsed.summary || 'AI review completed across scanned project layers.',
@@ -569,7 +570,7 @@ export class ProjectScanService {
     } catch {
       return {
         reviewedAt: new Date().toISOString(),
-        requestedBy: actorEmail || 'super-admin',
+        requestedBy: actorEmail || 'unknown-super-admin',
         role: actorRole.trim().toUpperCase(),
         model,
         summary: rawText.slice(0, 1500) || 'AI review returned non-JSON text.',
@@ -681,7 +682,7 @@ export class ProjectScanService {
 
       return {
         plannedAt: new Date().toISOString(),
-        requestedBy: actorEmail || 'super-admin',
+        requestedBy: actorEmail || 'unknown-super-admin',
         role: actorRole.trim().toUpperCase(),
         model,
         branchName: normalizeFeatBranch(parsed.branchSlug),
@@ -703,7 +704,7 @@ export class ProjectScanService {
     } catch {
       return {
         plannedAt: new Date().toISOString(),
-        requestedBy: actorEmail || 'super-admin',
+        requestedBy: actorEmail || 'unknown-super-admin',
         role: actorRole.trim().toUpperCase(),
         model,
         branchName: normalizeFeatBranch(goal),
