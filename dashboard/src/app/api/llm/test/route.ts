@@ -2,6 +2,8 @@ import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 
 const DEFAULT_TIMEOUT_MS = 30000;
+const DEFAULT_ORCHESTRATOR_URL =
+  "http://172.21.0.3:3000/orchestrator/llm/test";
 
 function resolveTimeoutMs(): number {
   const raw = process.env.ORCHESTRATOR_LLM_TIMEOUT_MS;
@@ -12,11 +14,15 @@ function resolveTimeoutMs(): number {
   return DEFAULT_TIMEOUT_MS;
 }
 
-function parseUpstreamBody(rawText: string): unknown {
+function parseUpstreamBody(rawText: string): Record<string, unknown> {
   const trimmed = rawText.trim();
   if (!trimmed) return {};
   try {
-    return JSON.parse(trimmed);
+    const parsed: unknown = JSON.parse(trimmed);
+    if (typeof parsed === "object" && parsed !== null && !Array.isArray(parsed)) {
+      return parsed as Record<string, unknown>;
+    }
+    return { output: parsed };
   } catch {
     return { output: rawText };
   }
@@ -41,57 +47,39 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Prompt is required" }, { status: 400 });
   }
 
-  const upstreamLlmUrl = process.env.ORCHESTRATOR_LLM_TEST_URL;
-  if (upstreamLlmUrl) {
-    const timeoutMs = resolveTimeoutMs();
-    try {
-      const upstreamRes = await fetch(upstreamLlmUrl, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          ...(process.env.ORCHESTRATOR_INTERNAL_TOKEN
-            ? { Authorization: `Bearer ${process.env.ORCHESTRATOR_INTERNAL_TOKEN}` }
-            : {}),
-        },
-        body: JSON.stringify({ model, prompt }),
-        cache: "no-store",
-        signal: AbortSignal.timeout(timeoutMs),
-      });
+  const upstreamLlmUrl =
+    process.env.ORCHESTRATOR_LLM_TEST_URL?.trim() || DEFAULT_ORCHESTRATOR_URL;
+  const timeoutMs = resolveTimeoutMs();
 
-      const rawText = await upstreamRes.text();
-      const parsed = parseUpstreamBody(rawText);
+  try {
+    const upstreamRes = await fetch(upstreamLlmUrl, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...(process.env.ORCHESTRATOR_INTERNAL_TOKEN
+          ? { Authorization: `Bearer ${process.env.ORCHESTRATOR_INTERNAL_TOKEN}` }
+          : {}),
+      },
+      body: JSON.stringify({ model, prompt }),
+      cache: "no-store",
+      signal: AbortSignal.timeout(timeoutMs),
+    });
 
-      if (typeof parsed === "object" && parsed !== null && !Array.isArray(parsed)) {
-        return NextResponse.json(parsed, { status: upstreamRes.status });
-      }
+    const rawText = await upstreamRes.text();
+    const parsed = parseUpstreamBody(rawText);
 
-      return NextResponse.json(
-        { output: parsed },
-        { status: upstreamRes.status }
-      );
-    } catch (err) {
-      const isTimeout =
-        err instanceof Error &&
-        (err.name === "TimeoutError" || err.name === "AbortError");
-      return NextResponse.json(
-        {
-          error: isTimeout
-            ? `Upstream LLM timeout after ${timeoutMs}ms`
-            : "Upstream LLM unavailable",
-        },
-        { status: isTimeout ? 504 : 502 }
-      );
-    }
+    return NextResponse.json(parsed, { status: upstreamRes.status });
+  } catch (err) {
+    const isTimeout =
+      err instanceof Error &&
+      (err.name === "TimeoutError" || err.name === "AbortError");
+    return NextResponse.json(
+      {
+        error: isTimeout
+          ? `Upstream LLM timeout after ${timeoutMs}ms`
+          : `Upstream LLM unavailable (${upstreamLlmUrl})`,
+      },
+      { status: isTimeout ? 504 : 502 }
+    );
   }
-
-  const output = prompt.toLowerCase().includes("pong")
-    ? "pong"
-    : `[${model}] echo: ${prompt.slice(0, 120)}`;
-
-  return NextResponse.json({
-    ok: true,
-    model,
-    output,
-    proxiedVia: "/api/llm/test",
-  });
 }

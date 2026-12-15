@@ -60,14 +60,37 @@ export class ProjectScanController {
     return this.projectScanService.scanAllLayers(email, role);
   }
 
+  @Get('ai-review/status/:taskId')
+  getAiReviewStatus(
+    @Param('taskId') taskId: string,
+    @Headers('x-user-role') roleHeader?: string,
+    @Headers('x-user-email') emailHeader?: string,
+    @Headers('x-internal-token') internalTokenHeader?: string,
+  ) {
+    const { role } = this.resolveActor(roleHeader, emailHeader, internalTokenHeader);
+    return this.projectScanService.getAiTaskProgress(role, taskId);
+  }
+
+  @Get('ai-plan/status/:taskId')
+  getAiPlanStatus(
+    @Param('taskId') taskId: string,
+    @Headers('x-user-role') roleHeader?: string,
+    @Headers('x-user-email') emailHeader?: string,
+    @Headers('x-internal-token') internalTokenHeader?: string,
+  ) {
+    const { role } = this.resolveActor(roleHeader, emailHeader, internalTokenHeader);
+    return this.projectScanService.getAiTaskProgress(role, taskId);
+  }
+
   @Post('ai-review')
   async aiReviewProject(
     @Headers('x-user-role') roleHeader?: string,
     @Headers('x-user-email') emailHeader?: string,
     @Headers('x-internal-token') internalTokenHeader?: string,
+    @Headers('x-ai-task-id') taskIdHeader?: string,
   ) {
     const { role, email } = this.resolveActor(roleHeader, emailHeader, internalTokenHeader);
-    return this.projectScanService.runAiDeepReview(email, role);
+    return this.projectScanService.runAiDeepReview(email, role, taskIdHeader);
   }
 
   @Post('ai-plan')
@@ -75,10 +98,11 @@ export class ProjectScanController {
     @Headers('x-user-role') roleHeader?: string,
     @Headers('x-user-email') emailHeader?: string,
     @Headers('x-internal-token') internalTokenHeader?: string,
+    @Headers('x-ai-task-id') taskIdHeader?: string,
     @Body() body?: AiPlanRequestBody,
   ) {
     const { role, email } = this.resolveActor(roleHeader, emailHeader, internalTokenHeader);
-    return this.projectScanService.runAiPlan(email, role, body);
+    return this.projectScanService.runAiPlan(email, role, body, taskIdHeader);
   }
 
   @Post('ai-execute')
