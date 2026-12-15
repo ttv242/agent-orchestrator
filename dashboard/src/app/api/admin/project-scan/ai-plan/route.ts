@@ -12,18 +12,25 @@ export async function POST(req: NextRequest) {
 
   if (role !== 'SUPER_ADMIN' && role !== 'SUPERADMIN') {
     return NextResponse.json(
-      { 
+      {
         error: 'Truy cập bị từ chối',
-        detail: 'Yêu cầu quyền SUPER_ADMIN hợp lệ để tạo kế hoạch triển khai AI.' 
+        detail: 'Yêu cầu quyền SUPER_ADMIN hợp lệ để tạo kế hoạch triển khai AI.',
       },
       { status: 403 },
     );
   }
 
-  const email =
+  const email = (
     req.headers.get('x-user-email') ||
     req.cookies.get('user_email')?.value ||
-    'super-admin';
+    'super-admin'
+  ).trim();
+
+  const internalToken = (
+    req.headers.get('x-internal-token') ||
+    process.env.ORCHESTRATOR_INTERNAL_TOKEN ||
+    'bypass-dev-token'
+  ).trim();
 
   const body = await req.json().catch(() => ({}));
   const baseUrl =
@@ -39,6 +46,7 @@ export async function POST(req: NextRequest) {
         headers: {
           'x-user-role': role,
           'x-user-email': email,
+          'x-internal-token': internalToken,
         },
         timeout: 45000,
       },
