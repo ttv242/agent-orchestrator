@@ -1,5 +1,7 @@
 "use client";
 
+import Link from "next/link";
+
 import { LanguageSwitcher } from "@/components/language-switcher";
 import { useI18n } from "@/components/i18n-provider";
 import React, { useEffect, useRef, useState } from "react";
@@ -25,6 +27,7 @@ import {
   ShieldCheck,
   Terminal as TerminalIcon,
   X,
+  Home,
 } from "lucide-react";
 import { BlurFade } from "@/components/ui/blur-fade";
 import { NumberTicker } from "@/components/ui/number-ticker";
@@ -2036,44 +2039,59 @@ export function TerminalDashboard({
         {/* 3. FIXED BOTTOM NAVIGATION */}
         <nav
           aria-label="Bottom navigation"
-          style={{ paddingBottom: "env(safe-area-inset-bottom, 0px)" }}
-          className="fixed inset-x-0 bottom-0 z-40 border-t border-zinc-800/90 bg-zinc-950/95 backdrop-blur-md lg:hidden"
+          style={{ paddingBottom: "max(0.5rem, env(safe-area-inset-bottom, 0px))" }}
+          className="fixed inset-x-0 bottom-0 z-40 px-3 pt-2 lg:hidden pointer-events-none"
         >
-          <div className="mx-auto flex h-16 max-w-2xl items-center justify-around px-2">
-            {visibleNavItems.map((item) => {
+          <div className="pointer-events-auto mx-auto flex h-14 max-w-md items-center justify-between gap-1 rounded-2xl border border-zinc-800/85 bg-zinc-900/90 px-1.5 shadow-2xl backdrop-blur-xl">
+            <Link
+              href="/"
+              aria-label="Home"
+              title="Home"
+              className="flex h-11 min-w-11 flex-col items-center justify-center gap-0.5 rounded-xl px-2 font-mono text-[10px] text-zinc-300 transition hover:bg-zinc-800/70 hover:text-cyan-300 active:scale-95"
+            >
+              <Home className="h-4 w-4 text-cyan-400" />
+              <span>Home</span>
+            </Link>
+
+            {visibleNavItems.slice(0, 4).map((item) => {
               const Icon = item.icon;
               const active = activeNav === item.id;
               return (
-                <button
+                <motion.button
                   key={item.id}
                   type="button"
+                  whileTap={{ scale: 0.94 }}
                   onClick={() => selectNav(item.id)}
-                  className={`relative flex min-h-11 flex-1 flex-col items-center justify-center gap-1 rounded-xl font-mono text-[11px] transition ${
-                    active ? "text-cyan-300 font-semibold" : "text-zinc-400 hover:text-zinc-200"
+                  className={`relative flex h-11 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-xl px-1.5 font-mono text-[10px] transition ${
+                    active
+                      ? "font-semibold text-cyan-300"
+                      : "text-zinc-400 hover:text-zinc-200"
                   }`}
                 >
-                  <Icon className="h-4 w-4" />
-                  <span>{item.shortLabel}</span>
                   {active && (
                     <motion.span
-                      layoutId="bottomNavDot"
-                      className="h-1 w-5 rounded-full bg-cyan-400"
+                      layoutId="bottomNavPill"
+                      transition={{ type: "spring", stiffness: 420, damping: 32 }}
+                      className="absolute inset-0 -z-10 rounded-xl border border-cyan-500/30 bg-cyan-500/10"
                     />
                   )}
-                </button>
+                  <Icon className="h-4 w-4 shrink-0" />
+                  <span className="truncate max-w-full">{item.shortLabel}</span>
+                </motion.button>
               );
             })}
 
-            <button
+            <motion.button
               type="button"
+              whileTap={{ scale: 0.94 }}
               aria-label="Open menu drawer"
               aria-expanded={drawerOpen}
               onClick={() => setDrawerOpen((prev) => !prev)}
-              className="flex min-h-11 flex-1 flex-col items-center justify-center gap-1 rounded-xl font-mono text-[11px] text-zinc-200 transition hover:bg-zinc-900"
+              className="flex h-11 min-w-11 flex-col items-center justify-center gap-0.5 rounded-xl px-2 font-mono text-[10px] text-zinc-200 transition hover:bg-zinc-800/70"
             >
               {drawerOpen ? <X className="h-4 w-4 text-cyan-300" /> : <Menu className="h-4 w-4" />}
-              <span>{locale === "vi" ? "Menu" : "Menu"}</span>
-            </button>
+              <span>Menu</span>
+            </motion.button>
           </div>
         </nav>
 
