@@ -46,6 +46,39 @@ export type { UserInfo };
 
 type NavSection = "console" | "telemetry" | "routes" | "project-scan" | "users";
 
+type LlmStageStatus = "pending" | "running" | "done" | "error";
+
+interface LlmStageItem {
+  id: string;
+  label: string;
+  status: LlmStageStatus;
+  detail?: string;
+}
+
+function buildInitialLlmStages(targetModel: string): LlmStageItem[] {
+  const mdl = targetModel || "fast-llm";
+  return [
+    {
+      id: "dispatch",
+      label: "[stage 1/3] Dispatching prompt payload to /api/llm/test",
+      status: "running",
+      detail: "sending payload...",
+    },
+    {
+      id: "upstream",
+      label: "[stage 2/3] Proxying /api/llm/test -> NestJS /orchestrator/llm/test",
+      status: "pending",
+      detail: "waiting",
+    },
+    {
+      id: "nestjs",
+      label: `[stage 3/3] NestJS / LiteLLM completion (${mdl})`,
+      status: "pending",
+      detail: "waiting",
+    },
+  ];
+}
+
 const VIRTUAL_LOAD_LINES = [
   "[stage 1/3] Dispatching prompt payload to /api/llm/test...",
   "[stage 2/3] Proxying request through Nginx -> agent-orchestrator...",
@@ -220,33 +253,45 @@ function SmallCopyButton({ text, title = "Copy" }: { text: string; title?: strin
 
 function VirtualLoadingLines({
   activeModel,
-  visibleCount,
+  stages,
 }: {
   activeModel: string;
-  visibleCount: number;
+  stages?: LlmStageItem[];
 }) {
-  const lines = VIRTUAL_LOAD_LINES.slice(0, Math.max(1, visibleCount));
+  const list: LlmStageItem[] =
+    stages && stages.length > 0
+      ? stages
+      : buildInitialLlmStages(activeModel);
 
   return (
     <div className="space-y-2 p-4 font-mono text-xs sm:p-5">
       <div className="mb-2 flex items-center gap-2 text-cyan-300">
         <span className="h-2 w-2 animate-pulse rounded-full bg-cyan-400" />
-        <span>Preparing output stream ({activeModel || "default"})...</span>
+        <span>Live NestJS / LLM progress ({activeModel || "fast-llm"})...</span>
       </div>
-      {lines.map((line, idx) => {
-        const isLast = idx === lines.length - 1;
+      {list.map((stage) => {
+        const badgeClass =
+          stage.status === "done"
+            ? "text-emerald-400"
+            : stage.status === "error"
+            ? "text-rose-400"
+            : stage.status === "running"
+            ? "text-amber-300"
+            : "text-zinc-500";
+        const statusText = stage.detail
+          ? `${stage.status === "running" ? "running..." : stage.status} · ${stage.detail}`
+          : stage.status === "running"
+          ? "running..."
+          : stage.status;
+
         return (
           <div
-            key={line}
+            key={stage.id}
             className="flex items-center justify-between gap-3 rounded-lg border border-zinc-800/80 bg-zinc-900/60 px-3 py-2 text-zinc-300"
           >
-            <span className="truncate">{line}</span>
-            <span
-              className={`shrink-0 text-[11px] ${
-                isLast ? "text-amber-300" : "text-emerald-400"
-              }`}
-            >
-              {isLast ? "running..." : "done"}
+            <span className="truncate">{stage.label}</span>
+            <span className={`shrink-0 text-[11px] ${badgeClass}`}>
+              {statusText}
             </span>
           </div>
         );
@@ -402,6 +447,7 @@ function readSessionRoleAndEmail(): { role: string | null; email: string | null 
 }
 
 export function TerminalDashboard({
+
   initialUser,
   authError,
   forceLoginFirst = true,
@@ -410,6 +456,7 @@ export function TerminalDashboard({
   authError?: string;
   forceLoginFirst?: boolean;
 }) {
+  const [llmStages, setLlmStages] = useState<LlmStageItem[]>(() => buildInitialLlmStages("fast-llm"));
   const [activeScanTab, setActiveScanTab] = React.useState<'default' | 'project-scan'>('default');
   const { locale, dict: t, toggleLocale } = useI18n();
   const dispatch = useAppDispatch();
@@ -824,57 +871,121 @@ export function TerminalDashboard({
     setFullLlmOutput("");
     setDisplayedLlmOutput("");
     setResponseBoxOpen(true);
-    setVirtualStep(1);
 
-    virtualTimerRef.current = setInterval(() => {
-      if (runGenerationRef.current !== genId) {
-        clearVirtualTimer();
-        return;
-      }
-      setVirtualStep((prev) => (prev < VIRTUAL_LOAD_LINES.length ? prev + 1 : prev));
-    }, 320);
+    const activeMdl = model.trim() || "fast-llm";
+    const initialStages = buildInitialLlmStages(activeMdl);
+    setLlmStages(initialStages);
 
     dispatch(setRunning(true));
     const t0 = performance.now();
-    dispatch(appendLog(`[POST /api/llm/test] model=${model} prompt="${prompt}"`));
+    dispatch(appendLog(`[POST /api/llm/test] model=${activeMdl} prompt="${prompt}"`));
 
     try {
-      const res = await fetch("/api/llm/test", {
+      const reqPromise = fetch("/api/llm/test", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ prompt, model }),
+        body: JSON.stringify({ prompt, model: activeMdl }),
       });
-      const elapsed = Math.round(performance.now() - t0);
-      dispatch(setLatencyMs(elapsed));
 
-      clearVirtualTimer();
+      setLlmStages([
+        { ...initialStages[0], status: "done", detail: "dispatched" },
+        { ...initialStages[1], status: "running", detail: "awaiting response..." },
+        { ...initialStages[2], status: "pending", detail: "queued" },
+      ]);
+
+      const res = await reqPromise;
+      const elapsed = Math.round(performance.now() - t0);
+
       if (runGenerationRef.current !== genId) return;
 
       if (res.status === 401) {
+        setLlmStages([
+          { ...initialStages[0], status: "done", detail: "dispatched" },
+          { ...initialStages[1], status: "error", detail: "HTTP 401" },
+          { ...initialStages[2], status: "error", detail: "unauthorized" },
+        ]);
         resetResponsePanel();
         dispatch(clearSessionState());
         return;
       }
 
+      setLlmStages([
+        { ...initialStages[0], status: "done", detail: "dispatched" },
+        { ...initialStages[1], status: "done", detail: `HTTP ${res.status} (${elapsed}ms)` },
+        { ...initialStages[2], status: "running", detail: "parsing NestJS payload..." },
+      ]);
+
       const text = await res.text();
+      if (runGenerationRef.current !== genId) return;
+
+      let parsedJson: Record<string, unknown> | null = null;
+      try {
+        const tmp = JSON.parse(text);
+        if (tmp && typeof tmp === "object" && !Array.isArray(tmp)) {
+          parsedJson = tmp as Record<string, unknown>;
+        }
+      } catch {
+        parsedJson = null;
+      }
+
+      const nestLatency =
+        typeof parsedJson?.latencyMs === "number" && Number.isFinite(parsedJson.latencyMs)
+          ? Math.round(parsedJson.latencyMs)
+          : elapsed;
+      dispatch(setLatencyMs(nestLatency));
+
+      const nestModel =
+        typeof parsedJson?.model === "string" && parsedJson.model.trim()
+          ? parsedJson.model.trim()
+          : activeMdl;
+      const persistedFlag =
+        typeof parsedJson?.persisted === "boolean"
+          ? parsedJson.persisted
+            ? "persisted:true"
+            : "persisted:false"
+          : undefined;
+
+      const stage3Ok = res.ok && parsedJson?.ok !== false;
+      const stage3Detail = [
+        `model=${nestModel}`,
+        `${nestLatency}ms`,
+        persistedFlag,
+        !res.ok ? `HTTP ${res.status}` : undefined,
+      ]
+        .filter(Boolean)
+        .join(" · ");
+
+      setLlmStages([
+        { ...initialStages[0], status: "done", detail: "dispatched" },
+        { ...initialStages[1], status: "done", detail: `HTTP ${res.status} (${elapsed}ms)` },
+        {
+          ...initialStages[2],
+          status: stage3Ok ? "done" : "error",
+          detail: stage3Detail,
+        },
+      ]);
+
       const formatted = extractLlmMarkdown(text);
       setFullLlmOutput(formatted);
       startStreamMarkdown(formatted, genId);
 
       dispatch(
         appendLog(
-          `[RES /api/llm/test] (${res.status}, ${elapsed}ms) -> streaming (${formatted.length} chars)`
+          `[RES /api/llm/test] (HTTP ${res.status}, net=${elapsed}ms, nest=${nestLatency}ms, model=${nestModel}${persistedFlag ? ", " + persistedFlag : ""}) -> ${formatted.length} chars`
         )
       );
     } catch (err) {
-      clearVirtualTimer();
       if (runGenerationRef.current !== genId) return;
       const errMsg = `[ERR /api/llm/test] -> ${(err as Error).message}`;
+      setLlmStages([
+        { ...initialStages[0], status: "done", detail: "dispatched" },
+        { ...initialStages[1], status: "error", detail: (err as Error).message },
+        { ...initialStages[2], status: "error", detail: "failed" },
+      ]);
       dispatch(appendLog(errMsg));
       setFullLlmOutput(errMsg);
       startStreamMarkdown(errMsg, genId);
     } finally {
-      clearVirtualTimer();
       if (runGenerationRef.current === genId) {
         dispatch(setRunning(false));
       }
@@ -1297,7 +1408,7 @@ export function TerminalDashboard({
                         </div>
 
                         {running ? (
-                          <VirtualLoadingLines activeModel={model} visibleCount={virtualStep} />
+                          <VirtualLoadingLines activeModel={model} stages={llmStages} />
                         ) : (
                           <MarkdownOutputView
                             content={displayedLlmOutput}

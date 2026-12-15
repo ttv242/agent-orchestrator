@@ -113,6 +113,145 @@ interface AiExecutionJobState {
   error?: string;
 }
 
+type ActionProgressState = {
+  percent: number;
+  label: string;
+  phase: "idle" | "sending" | "waiting_llm" | "rendering" | "done" | "error";
+};
+
+function renderProgressBar(state: ActionProgressState, accentClass = "bg-amber-400") {
+  if (state.phase === "idle") return null;
+
+  const pct = Math.min(100, Math.max(0, Math.round(state.percent)));
+  const isError =
+    state.phase === "error" ||
+    state.label.toLowerCase().includes("lỗi") ||
+    state.label.toLowerCase().includes("error");
+  const isDone = !isError && (state.phase === "done" || pct >= 100);
+  const isRunning = !isError && !isDone;
+
+  const radius = 19;
+  const circumference = 2 * Math.PI * radius;
+  const strokeDashoffset = circumference - (pct / 100) * circumference;
+
+  const isEmeraldAccent = accentClass.includes("emerald");
+
+  const ringStroke = isError
+    ? "stroke-rose-400"
+    : isDone
+      ? isEmeraldAccent
+        ? "stroke-emerald-400"
+        : "stroke-amber-400"
+      : isEmeraldAccent
+        ? "stroke-cyan-400"
+        : "stroke-amber-400";
+
+  const pctColor = isError
+    ? "text-rose-300"
+    : isDone
+      ? isEmeraldAccent
+        ? "text-emerald-300"
+        : "text-amber-300"
+      : "text-cyan-200";
+
+  const cardStyle = isError
+    ? "border-rose-500/40 bg-rose-950/25 shadow-[0_0_24px_-10px_rgba(244,63,94,0.45)]"
+    : isDone
+      ? isEmeraldAccent
+        ? "border-emerald-500/35 bg-zinc-900/80 shadow-[0_0_26px_-12px_rgba(16,185,129,0.5)]"
+        : "border-amber-500/35 bg-zinc-900/80 shadow-[0_0_26px_-12px_rgba(245,158,11,0.45)]"
+      : "border-cyan-500/30 bg-zinc-900/75 shadow-[0_0_28px_-10px_rgba(34,211,238,0.42)]";
+
+  const phaseBadge = isError
+    ? "ERROR"
+    : isDone
+      ? "DONE · 100%"
+      : state.phase.replace(/_/g, " ").toUpperCase();
+
+  return (
+    <div
+      className={`group relative mt-2 flex items-center gap-3.5 overflow-hidden rounded-2xl border p-3 backdrop-blur-md transition-all duration-300 sm:p-3.5 ${cardStyle}`}
+    >
+      <div
+        aria-hidden="true"
+        className={`pointer-events-none absolute -right-8 -top-8 h-24 w-24 rounded-full blur-2xl transition-opacity duration-500 ${
+          isError
+            ? "bg-rose-500/20 opacity-100"
+            : isDone
+              ? isEmeraldAccent
+                ? "bg-emerald-400/20 opacity-100"
+                : "bg-amber-400/20 opacity-100"
+              : "bg-cyan-400/20 opacity-90"
+        }`}
+      />
+
+      <div className="relative flex h-12 w-12 shrink-0 items-center justify-center sm:h-14 sm:w-14">
+        {isRunning && (
+          <span
+            aria-hidden="true"
+            className="absolute inset-0.5 animate-ping rounded-full bg-cyan-400/15"
+          />
+        )}
+        <svg
+          viewBox="0 0 48 48"
+          className="h-full w-full -rotate-90 overflow-visible"
+          role="img"
+          aria-label={`${state.label} ${pct}%`}
+        >
+          <circle
+            cx="24"
+            cy="24"
+            r={radius}
+            fill="none"
+            strokeWidth="3.5"
+            className="stroke-zinc-800/90"
+          />
+          <circle
+            cx="24"
+            cy="24"
+            r={radius}
+            fill="none"
+            strokeWidth="3.5"
+            strokeLinecap="round"
+            strokeDasharray={circumference}
+            strokeDashoffset={strokeDashoffset}
+            className={`transition-[stroke-dashoffset] duration-300 ease-out ${ringStroke}`}
+          />
+        </svg>
+        <span
+          className={`pointer-events-none absolute inset-0 flex items-center justify-center font-mono text-[11px] font-bold tabular-nums sm:text-xs ${pctColor}`}
+        >
+          {pct}%
+        </span>
+      </div>
+
+      <div className="relative min-w-0 flex-1 space-y-1">
+        <div className="flex flex-wrap items-center justify-between gap-1.5">
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-zinc-700/70 bg-zinc-950/75 px-2 py-0.5 font-mono text-[10px] font-semibold tracking-wider text-zinc-300">
+            <span
+              className={`h-1.5 w-1.5 rounded-full ${
+                isError
+                  ? "bg-rose-400"
+                  : isDone
+                    ? "bg-emerald-400"
+                    : "animate-pulse bg-cyan-400"
+              }`}
+            />
+            {phaseBadge}
+          </span>
+          <span className="font-mono text-[11px] font-semibold tabular-nums text-zinc-400">
+            {pct}%
+          </span>
+        </div>
+
+        <p className="break-words text-xs font-medium leading-snug text-zinc-100 sm:text-[13px]">
+          {state.label}
+        </p>
+      </div>
+    </div>
+  );
+}
+
 export function ProjectLayerScanner({ userRole, userEmail }: ProjectLayerScannerProps) {
   const normalizedRole = (userRole || '').trim().toUpperCase();
   const isSuperAdmin = normalizedRole === 'SUPER_ADMIN' || normalizedRole === 'SUPERADMIN';
@@ -124,6 +263,17 @@ export function ProjectLayerScanner({ userRole, userEmail }: ProjectLayerScanner
   const [error, setError] = useState<string | null>(null);
   const [aiError, setAiError] = useState<string | null>(null);
   const [planError, setPlanError] = useState<string | null>(null);
+  const [reviewProgress, setReviewProgress] = useState<ActionProgressState>({
+    percent: 0,
+    label: "",
+    phase: "idle",
+  });
+  const [planProgress, setPlanProgress] = useState<ActionProgressState>({
+    percent: 0,
+    label: "",
+    phase: "idle",
+  });
+  const [scanProgress, setScanProgress] = useState<ActionProgressState>({ percent: 0, label: "", phase: "idle" });
   const [report, setReport] = useState<FullProjectScanResult | null>(null);
   const [aiReview, setAiReview] = useState<ProjectAiReviewResult | null>(null);
   const [aiPlan, setAiPlan] = useState<ProjectAiPlanResult | null>(null);
@@ -207,23 +357,61 @@ export function ProjectLayerScanner({ userRole, userEmail }: ProjectLayerScanner
   const handleRunScan = async () => {
     setLoading(true);
     setError(null);
+    let scanTimer: ReturnType<typeof setInterval> | null = null;
+    setScanProgress({
+      percent: 15,
+      label: "Đang khởi tạo quét các tầng dự án...",
+      phase: "sending",
+    });
+
+    scanTimer = setInterval(() => {
+      setScanProgress((prev) => {
+        if (prev.phase === "done" || prev.phase === "error" || prev.phase === "idle") {
+          return prev;
+        }
+        const nextPct = prev.percent < 45 ? 45 : prev.percent < 78 ? 78 : Math.min(92, prev.percent + 4);
+        const nextLabel =
+          nextPct <= 45
+            ? "Đang thu thập cấu trúc & layers..."
+            : nextPct <= 78
+            ? "Đang phân tích code stats & dependencies..."
+            : "Đang tổng hợp báo cáo project layers...";
+        return {
+          percent: nextPct,
+          label: nextLabel,
+          phase: "waiting_llm",
+        };
+      });
+    }, 650);
+
     try {
-      const res = await axios.get<FullProjectScanResult>('/api/admin/project-scan', {
+      const res = await axios.get<FullProjectScanResult>("/api/admin/project-scan", {
         headers: authHeaders,
         timeout: 25000,
       });
       setReport(res.data);
+      setScanProgress({
+        percent: 100,
+        label: "Hoàn tất Scan All Project Layers",
+        phase: "done",
+      });
     } catch (err: unknown) {
+      setScanProgress((prev) => ({
+        percent: prev.percent > 0 ? prev.percent : 100,
+        label: "Scan All Project Layers gặp lỗi",
+        phase: "error",
+      }));
       if (axios.isAxiosError(err)) {
         const axErr = err as AxiosError<{ error?: string; detail?: string }>;
-        const errTitle = axErr.response?.data?.error || 'Lỗi quét dự án';
-        const errDetail = axErr.response?.data?.detail || axErr.message || 'Không rõ nguyên nhân';
-        const status = axErr.response?.status || 'Mất kết nối';
+        const errTitle = axErr.response?.data?.error || "Lỗi quét dự án";
+        const errDetail = axErr.response?.data?.detail || axErr.message || "Không rõ nguyên nhân";
+        const status = axErr.response?.status || "Mất kết nối";
         setError(`[${status}] ${errTitle}: ${errDetail}`);
       } else {
-        setError(err instanceof Error ? err.message : 'Đã xảy ra lỗi không mong muốn khi quét dự án');
+        setError(err instanceof Error ? err.message : "Đã xảy ra lỗi không mong muốn khi quét dự án");
       }
     } finally {
+      if (scanTimer) clearInterval(scanTimer);
       setLoading(false);
     }
   };
@@ -231,17 +419,65 @@ export function ProjectLayerScanner({ userRole, userEmail }: ProjectLayerScanner
   const handleRunAiReview = async () => {
     setAiLoading(true);
     setAiError(null);
+    const taskId = `rev-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+    setReviewProgress({
+      percent: 5,
+      label: "Đang khởi tạo tiến trình Deep Review...",
+      phase: "waiting_llm",
+    });
+
+    const pollStatus = async () => {
+      try {
+        const stRes = await fetch(
+          `/api/admin/project-scan/ai-review?taskId=${encodeURIComponent(taskId)}`,
+          { headers: authHeaders, cache: "no-store" },
+        );
+        if (!stRes.ok) return;
+        const st = (await stRes.json()) as {
+          status?: string;
+          progress?: number;
+          currentStep?: string;
+        };
+        if (typeof st.progress === "number" || typeof st.currentStep === "string") {
+          setReviewProgress((prev) => ({
+            ...prev,
+            percent: typeof st.progress === "number" ? Math.max(prev.percent, Math.min(99, st.progress)) : prev.percent,
+            label: st.currentStep || prev.label,
+            phase: st.status === "completed" ? "done" : "waiting_llm",
+          }));
+        }
+      } catch {
+        // Bỏ qua lỗi tạm thời giữa các nhịp poll
+      }
+    };
+
+    const pollTimer = setInterval(pollStatus, 900);
+    void pollStatus();
+
     try {
       const res = await axios.post<ProjectAiReviewResult>(
         '/api/admin/project-scan/ai-review',
         {},
         {
-          headers: authHeaders,
+          headers: {
+            ...authHeaders,
+            'x-ai-task-id': taskId,
+          },
           timeout: 45000,
         },
       );
       setAiReview(res.data);
+      setReviewProgress({
+        percent: 100,
+        label: "Hoàn tất AI Deep Review",
+        phase: "done",
+      });
     } catch (err: unknown) {
+      setReviewProgress((prev) => ({
+        ...prev,
+        label: "AI Deep Review gặp lỗi",
+        phase: "done",
+      }));
       if (axios.isAxiosError(err)) {
         const axErr = err as AxiosError<{ error?: string; detail?: string }>;
         const errTitle = axErr.response?.data?.error || 'Lỗi AI Review';
@@ -252,6 +488,7 @@ export function ProjectLayerScanner({ userRole, userEmail }: ProjectLayerScanner
         setAiError(err instanceof Error ? err.message : 'Đã xảy ra lỗi không mong muốn khi chạy AI Review');
       }
     } finally {
+      clearInterval(pollTimer);
       setAiLoading(false);
     }
   };
@@ -259,6 +496,41 @@ export function ProjectLayerScanner({ userRole, userEmail }: ProjectLayerScanner
   const handleCreatePlan = async () => {
     setPlanLoading(true);
     setPlanError(null);
+    const taskId = `pln-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+    setPlanProgress({
+      percent: 5,
+      label: "Đang khởi tạo tiến trình AI Plan...",
+      phase: "waiting_llm",
+    });
+
+    const pollStatus = async () => {
+      try {
+        const stRes = await fetch(
+          `/api/admin/project-scan/ai-plan?taskId=${encodeURIComponent(taskId)}`,
+          { headers: authHeaders, cache: "no-store" },
+        );
+        if (!stRes.ok) return;
+        const st = (await stRes.json()) as {
+          status?: string;
+          progress?: number;
+          currentStep?: string;
+        };
+        if (typeof st.progress === "number" || typeof st.currentStep === "string") {
+          setPlanProgress((prev) => ({
+            ...prev,
+            percent: typeof st.progress === "number" ? Math.max(prev.percent, Math.min(99, st.progress)) : prev.percent,
+            label: st.currentStep || prev.label,
+            phase: st.status === "completed" ? "done" : "waiting_llm",
+          }));
+        }
+      } catch {
+        // Bỏ qua lỗi tạm thời giữa các nhịp poll
+      }
+    };
+
+    const pollTimer = setInterval(pollStatus, 900);
+    void pollStatus();
+
     try {
       const res = await axios.post<ProjectAiPlanResult>(
         '/api/admin/project-scan/ai-plan',
@@ -266,12 +538,25 @@ export function ProjectLayerScanner({ userRole, userEmail }: ProjectLayerScanner
           ...(planGoal.trim() ? { goal: planGoal.trim() } : {}),
         },
         {
-          headers: authHeaders,
+          headers: {
+            ...authHeaders,
+            'x-ai-task-id': taskId,
+          },
           timeout: 45000,
         },
       );
       setAiPlan(res.data);
+      setPlanProgress({
+        percent: 100,
+        label: "Hoàn tất Tạo AI Plan",
+        phase: "done",
+      });
     } catch (err: unknown) {
+      setPlanProgress((prev) => ({
+        ...prev,
+        label: "Tạo AI Plan gặp lỗi",
+        phase: "done",
+      }));
       if (axios.isAxiosError(err)) {
         const axErr = err as AxiosError<{ error?: string; detail?: string }>;
         const errTitle = axErr.response?.data?.error || 'Lỗi AI Plan';
@@ -282,6 +567,7 @@ export function ProjectLayerScanner({ userRole, userEmail }: ProjectLayerScanner
         setPlanError(err instanceof Error ? err.message : 'Đã xảy ra lỗi không mong muốn khi tạo AI Plan');
       }
     } finally {
+      clearInterval(pollTimer);
       setPlanLoading(false);
     }
   };
@@ -323,6 +609,10 @@ export function ProjectLayerScanner({ userRole, userEmail }: ProjectLayerScanner
             {planLoading ? 'Đang lập kế hoạch...' : 'Tạo AI Plan'}
           </button>
         </div>
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+        {renderProgressBar(reviewProgress, "bg-amber-400")}
+        {renderProgressBar(planProgress, "bg-emerald-400")}
+      </div>
       </div>
 
       <div className="flex flex-col sm:flex-row gap-2 text-xs">
@@ -334,6 +624,8 @@ export function ProjectLayerScanner({ userRole, userEmail }: ProjectLayerScanner
           className="flex-1 rounded-lg border border-neutral-800 bg-neutral-900/70 px-3 py-2 text-neutral-100 placeholder:text-neutral-500 focus:border-emerald-500/60 focus:outline-none"
         />
       </div>
+
+      {renderProgressBar(scanProgress, "bg-cyan-400")}
 
       {error && (
         <div className="rounded-lg border border-red-500/50 bg-red-950/60 p-3 text-xs text-red-200 flex items-start gap-2 shadow-lg">
@@ -469,6 +761,7 @@ export function ProjectLayerScanner({ userRole, userEmail }: ProjectLayerScanner
             <div className="font-semibold text-amber-300">
               AI Deep Context Review ({aiReview.model})
             </div>
+              <span className="rounded bg-emerald-500/15 px-2 py-0.5 font-mono text-[11px] text-emerald-300">LLM Response · 100%</span>
             <div className="font-mono text-[11px] text-neutral-400">{aiReview.reviewedAt}</div>
           </div>
           <p className="text-neutral-200 leading-relaxed">{aiReview.summary}</p>
@@ -513,6 +806,7 @@ export function ProjectLayerScanner({ userRole, userEmail }: ProjectLayerScanner
               <span className="font-semibold text-emerald-300">
                 AI Execution Plan ({aiPlan.model})
               </span>
+                <span className="rounded bg-emerald-500/15 px-2 py-0.5 font-mono text-[11px] text-emerald-300">LLM Response · 100%</span>
               <span className="rounded bg-emerald-500/15 px-2 py-0.5 font-mono text-[11px] text-emerald-200">
                 {aiPlan.branchName}
               </span>

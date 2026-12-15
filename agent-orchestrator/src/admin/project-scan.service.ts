@@ -163,6 +163,18 @@ export interface AiExecutionJob {
 
 const executionJobs = new Map<string, AiExecutionJob>();
 
+export interface AiTaskProgressState {
+  taskId: string;
+  kind: "ai-review" | "ai-plan";
+  status: "running" | "completed" | "failed";
+  progress: number;
+  currentStep: string;
+  updatedAt: string;
+  error?: string;
+}
+
+const aiTaskProgressMap = new Map<string, AiTaskProgressState>();
+
 @Injectable()
 export class ProjectScanService {
   private readonly workspaceRoot = (() => {
@@ -490,17 +502,25 @@ export class ProjectScanService {
     return result;
   }
 
-  async runAiDeepReview(actorEmail: string, actorRole: string): Promise<ProjectAiReviewResult> {
+  async runAiDeepReview(
+    actorEmail: string,
+    actorRole: string,
+    requestedTaskId?: string,
+  ): Promise<ProjectAiReviewResult> {
     this.assertSuperAdmin(actorRole);
+    const taskId = (requestedTaskId || '').trim() || randomUUID().slice(0, 8);
+    this.setAiTaskProgress(taskId, "ai-review", "running", 10, "Kiểm tra cấu hình LiteLLM & quyền SUPER_ADMIN");
 
     const baseUrl = (process.env.LITELLM_BASE_URL || '').trim().replace(/\/+$/, '');
     const apiKey = (process.env.LITELLM_MASTER_KEY || '').trim();
     const model = (process.env.PROJECT_SCAN_AI_MODEL || 'smart-llm').trim();
 
     if (!baseUrl) {
+      this.setAiTaskProgress(taskId, "ai-review", "failed", 10, "Chưa cấu hình LITELLM_BASE_URL", "Missing LITELLM_BASE_URL");
       throw new BadGatewayException('Chưa cấu hình LITELLM_BASE_URL cho tính năng review AI sâu.');
     }
 
+    this.setAiTaskProgress(taskId, "ai-review", "running", 25, "Quét các tầng dự án & đóng gói ngữ cảnh");
     const built = this.buildScanPayload();
     const compactContext = {
       workspaceRoot: this.workspaceRoot,
@@ -536,6 +556,7 @@ export class ProjectScanService {
 
     let rawText = '';
     try {
+      this.setAiTaskProgress(taskId, "ai-review", "running", 45, `Đang gọi LiteLLM (${model}) phân tích Deep Review`);
       const response = await fetch(`${baseUrl}/v1/chat/completions`, {
         method: 'POST',
         headers,
@@ -558,11 +579,13 @@ export class ProjectScanService {
 
       if (!response.ok) {
         const errBody = await response.text().catch(() => '');
+        this.setAiTaskProgress(taskId, "ai-review", "failed", 45, `LiteLLM review lỗi (${response.status})`, errBody.slice(0, 300));
         throw new BadGatewayException(
           `Kết nối LiteLLM review thất bại (${response.status}): ${errBody.slice(0, 300)}`,
         );
       }
 
+      this.setAiTaskProgress(taskId, "ai-review", "running", 80, "Đã nhận phản hồi LLM, đang phân tích kết quả Deep Review");
       const json = (await response.json()) as {
         choices?: Array<{ message?: { content?: string } }>;
       };
@@ -570,6 +593,7 @@ export class ProjectScanService {
     } catch (err: unknown) {
       if (err instanceof BadGatewayException) throw err;
       const msg = err instanceof Error ? err.message : 'Không thể kết nối đến endpoint LiteLLM review';
+      this.setAiTaskProgress(taskId, "ai-review", "failed", 45, "Lỗi kết nối LiteLLM review", msg);
       throw new BadGatewayException(`Lỗi hệ thống AI review: ${msg}`);
     }
 
@@ -577,6 +601,8 @@ export class ProjectScanService {
       .replace(/^```(?:json)?\s*/i, '')
       .replace(/\s*```$/i, '')
       .trim();
+
+    this.setAiTaskProgress(taskId, "ai-review", "completed", 100, "Hoàn tất AI Deep Review");
 
     try {
       const parsed = JSON.parse(cleanedJson) as {
@@ -613,17 +639,22 @@ export class ProjectScanService {
     actorEmail: string,
     actorRole: string,
     input?: { goal?: string; focusFiles?: string[]; autoPush?: boolean; autoDeploy?: boolean },
+    requestedTaskId?: string,
   ): Promise<ProjectAiPlanResult> {
     this.assertSuperAdmin(actorRole);
+    const taskId = (requestedTaskId || '').trim() || randomUUID().slice(0, 8);
+    this.setAiTaskProgress(taskId, "ai-plan", "running", 10, "Kiểm tra cấu hình LiteLLM & quyền SUPER_ADMIN");
 
     const baseUrl = (process.env.LITELLM_BASE_URL || '').trim().replace(/\/+$/, '');
     const apiKey = (process.env.LITELLM_MASTER_KEY || '').trim();
     const model = (process.env.PROJECT_SCAN_AI_MODEL || 'smart-llm').trim();
 
     if (!baseUrl) {
+      this.setAiTaskProgress(taskId, "ai-plan", "failed", 10, "Chưa cấu hình LITELLM_BASE_URL", "Missing LITELLM_BASE_URL");
       throw new BadGatewayException('Chưa cấu hình LITELLM_BASE_URL cho tính năng lập kế hoạch AI.');
     }
 
+    this.setAiTaskProgress(taskId, "ai-plan", "running", 25, "Quét các tầng dự án & tổng hợp mục tiêu kế hoạch");
     const built = this.buildScanPayload();
     const goal =
       (input?.goal || '').trim() ||
@@ -658,6 +689,7 @@ export class ProjectScanService {
 
     let rawText = '';
     try {
+      this.setAiTaskProgress(taskId, "ai-plan", "running", 45, `Đang gọi LiteLLM (${model}) lập kế hoạch triển khai`);
       const response = await fetch(`${baseUrl}/v1/chat/completions`, {
         method: 'POST',
         headers,
@@ -679,11 +711,13 @@ export class ProjectScanService {
 
       if (!response.ok) {
         const errBody = await response.text().catch(() => '');
+        this.setAiTaskProgress(taskId, "ai-plan", "failed", 45, `LiteLLM plan lỗi (${response.status})`, errBody.slice(0, 300));
         throw new BadGatewayException(
           `Kết nối LiteLLM plan thất bại (${response.status}): ${errBody.slice(0, 300)}`,
         );
       }
 
+      this.setAiTaskProgress(taskId, "ai-plan", "running", 80, "Đã nhận phản hồi LLM, đang dựng các bước kế hoạch");
       const json = (await response.json()) as {
         choices?: Array<{ message?: { content?: string } }>;
       };
@@ -691,6 +725,7 @@ export class ProjectScanService {
     } catch (err: unknown) {
       if (err instanceof BadGatewayException) throw err;
       const msg = err instanceof Error ? err.message : 'Không thể kết nối đến endpoint LiteLLM plan';
+      this.setAiTaskProgress(taskId, "ai-plan", "failed", 45, "Lỗi kết nối LiteLLM plan", msg);
       throw new BadGatewayException(`Lỗi hệ thống AI plan: ${msg}`);
     }
 
@@ -698,6 +733,8 @@ export class ProjectScanService {
       .replace(/^```(?:json)?\s*/i, '')
       .replace(/\s*```$/i, '')
       .trim();
+
+    this.setAiTaskProgress(taskId, "ai-plan", "completed", 100, "Hoàn tất Tạo AI Plan");
 
     try {
       const parsed = JSON.parse(cleanedJson) as {
@@ -854,5 +891,42 @@ export class ProjectScanService {
       throw new BadGatewayException(`Không tìm thấy job thực thi: ${jobId}`);
     }
     return job;
+  }
+  getAiTaskProgress(actorRole: string, taskId: string): AiTaskProgressState {
+    this.assertSuperAdmin(actorRole);
+    const found = aiTaskProgressMap.get((taskId || "").trim());
+    if (!found) {
+      return {
+        taskId,
+        kind: "ai-review",
+        status: "failed",
+        progress: 0,
+        currentStep: "Không tìm thấy tiến trình tác vụ trên NestJS",
+        updatedAt: new Date().toISOString(),
+        error: "Task not found",
+      };
+    }
+    return found;
+  }
+
+  private setAiTaskProgress(
+    taskId: string,
+    kind: "ai-review" | "ai-plan",
+    status: "running" | "completed" | "failed",
+    progress: number,
+    currentStep: string,
+    error?: string,
+  ): AiTaskProgressState {
+    const state: AiTaskProgressState = {
+      taskId,
+      kind,
+      status,
+      progress: Math.max(0, Math.min(100, Math.round(progress))),
+      currentStep,
+      updatedAt: new Date().toISOString(),
+      ...(error ? { error } : {}),
+    };
+    aiTaskProgressMap.set(taskId, state);
+    return state;
   }
 }

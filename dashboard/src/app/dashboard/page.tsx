@@ -1,4 +1,10 @@
 import { Suspense } from "react";
+import type { Metadata } from "next";
+
+export const metadata: Metadata = {
+  title: "Operator Dashboard",
+  robots: { index: false, follow: false },
+};
 import { cookies } from "next/headers";
 import { TerminalDashboard } from "@/components/terminal-dashboard";
 
