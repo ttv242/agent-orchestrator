@@ -18,6 +18,7 @@ const BLOCKED_FILES = [
   'dashboard/.env.local',
 ];
 
+// Smoke test validation targetFile handling on host runner
 function run(cmd, cwd = WORKSPACE_ROOT, allowFail = false) {
   try {
     const out = execSync(cmd, {
@@ -59,10 +60,10 @@ function assertSafeTargetFile(relPath) {
   return { clean, absPath };
 }
 
-function assertFeatBranch(branchName) {
+function assertAiBranch(branchName) {
   const normalized = String(branchName || '').trim();
-  if (!/^feat\/[a-z0-9][a-z0-9-]{1,48}$/.test(normalized)) {
-    throw new Error(`Invalid feat/ branch name: ${normalized}`);
+  if (!/^(?:ai|feat)\/[a-z0-9][a-z0-9-]{1,48}$/.test(normalized)) {
+    throw new Error(`Invalid branch name (expected ai/<name>): ${normalized}`);
   }
   return normalized;
 }
@@ -194,7 +195,7 @@ async function main() {
   }
 
   const plan = JSON.parse(fs.readFileSync(path.resolve(planFileArg), 'utf8'));
-  const branchName = assertFeatBranch(plan.branchName);
+  const branchName = assertAiBranch(plan.branchName);
   const safeTargets = (plan.targetFiles || []).map(assertSafeTargetFile);
 
   if (safeTargets.length === 0) {
@@ -204,7 +205,9 @@ async function main() {
   run(`git checkout -B ${branchName}`, WORKSPACE_ROOT);
 
   let previousError = '';
-  let commitMessage = `feat(${branchName.replace(/^feat\//, '')}): apply AI execution plan`;
+  const prefix = branchName.startsWith('feat/') ? 'feat' : 'ai';
+    const slug = branchName.replace(/^(?:ai|feat)\//, '');
+    let commitMessage = `${prefix}(${slug}): apply AI execution plan`;
   let verified = false;
 
   for (let attempt = 0; attempt <= MAX_REPAIR_ATTEMPTS; attempt++) {

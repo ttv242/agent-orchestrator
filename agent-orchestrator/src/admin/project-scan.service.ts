@@ -5,6 +5,8 @@ import {
 } from '@nestjs/common';
 import * as fs from 'fs';
 import * as path from 'path';
+import { spawn } from 'child_process';
+import { randomUUID } from 'crypto';
 
 export interface LayerScanReport {
   layer: string;
@@ -99,14 +101,16 @@ export interface ProjectAiPlanResult {
   };
 }
 
-function normalizeFeatBranch(raw?: string): string {
-  const cleaned = (raw || '')
+function normalizeAiBranch(raw: unknown): string {
+  const cleaned = String(raw || '')
     .toLowerCase()
-    .replace(/^feat\//, '')
-    .replace(/[^a-z0-9-]+/g, '-')
+    .replace(/^(?:ai|feat)\//, '')
+    .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '')
-    .slice(0, 42);
-  return `feat/${cleaned || 'project-scan-improvements'}`;
+    .slice(0, 44)
+    .replace(/-+$/g, '');
+  const slug = cleaned.length >= 2 ? cleaned : 'auto-plan';
+  return `ai/${slug}`;
 }
 
 const IGNORED_DIRS = new Set([
@@ -143,6 +147,21 @@ const TEXT_EXTENSIONS = new Set([
 
 const MAX_READ_BYTES = 120 * 1024;
 const MAX_SNIPPET_LINES = 140;
+
+
+export interface AiExecutionJob {
+  jobId: string;
+  status: 'running' | 'succeeded' | 'failed';
+  branchName: string;
+  requestedBy: string;
+  startedAt: string;
+  finishedAt?: string;
+  exitCode?: number | null;
+  logTail: string[];
+  error?: string;
+}
+
+const executionJobs = new Map<string, AiExecutionJob>();
 
 @Injectable()
 export class ProjectScanService {
@@ -296,11 +315,6 @@ export class ProjectScanService {
 
       for (const m of content.matchAll(/process\.env\.([A-Z0-9_]+)/g)) {
         collector.envKeys.add(m[1]);
-      }
-
-      const markerRx = new RegExp(['TO','DO|FIX','ME|XX','X|HA','CK'].join(''));
-      if (markerRx.test(content)) {
-        collector.staticFindings.add(`Phát hiện nhãn TODO/FIXME trong ${relFile}.`);
       }
 
       if (/\.ts$/.test(relFile)) {
@@ -689,7 +703,7 @@ export class ProjectScanService {
         requestedBy: actorEmail || 'unknown-super-admin',
         role: actorRole.trim().toUpperCase(),
         model,
-        branchName: normalizeFeatBranch(parsed.branchSlug),
+        branchName: normalizeAiBranch(parsed.branchSlug),
         baseBranch: process.env.PROJECT_SCAN_BASE_BRANCH || 'main',
         goal,
         riskLevel:
@@ -711,7 +725,7 @@ export class ProjectScanService {
         requestedBy: actorEmail || 'unknown-super-admin',
         role: actorRole.trim().toUpperCase(),
         model,
-        branchName: normalizeFeatBranch(goal),
+        branchName: normalizeAiBranch(goal),
         baseBranch: process.env.PROJECT_SCAN_BASE_BRANCH || 'main',
         goal,
         riskLevel: 'MEDIUM',
@@ -726,4 +740,109 @@ export class ProjectScanService {
       };
     }
   }
+
+  async startAiPlanExecution(
+    actorEmail: string,
+    actorRole: string,
+    input?: { plan?: Record<string, unknown>; autoPush?: boolean; autoDeploy?: boolean },
+  ): Promise<AiExecutionJob> {
+    this.assertSuperAdmin(actorRole);
+
+    const plan = input?.plan;
+    if (!plan || typeof plan !== 'object' || typeof plan.branchName !== 'string') {
+      throw new BadGatewayException('Thiếu dữ liệu plan hợp lệ (cần branchName và targetFiles).');
+    }
+
+    const runnerUrl = (process.env.AI_PLAN_RUNNER_URL || '').trim().replace(/\/+$/, '');
+    if (runnerUrl) {
+      const res = await fetch(`${runnerUrl}/jobs`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          plan,
+          autoPush: Boolean(input?.autoPush),
+          autoDeploy: Boolean(input?.autoDeploy),
+          requestedBy: actorEmail || 'unknown-super-admin',
+        }),
+      });
+      const data = (await res.json().catch(() => ({}))) as AiExecutionJob & { error?: string };
+      if (!res.ok) {
+        throw new BadGatewayException(data?.error || `Host runner lỗi (${res.status})`);
+      }
+      executionJobs.set(data.jobId, data);
+      return data;
+    }
+
+    const jobId = randomUUID().slice(0, 8);
+    const tmpDir = '/tmp/ai-plan-jobs';
+    fs.mkdirSync(tmpDir, { recursive: true });
+    const planFile = path.join(tmpDir, `plan-${jobId}.json`);
+    fs.writeFileSync(planFile, JSON.stringify(plan, null, 2), 'utf8');
+
+    const runnerPath = path.join(this.workspaceRoot, 'scripts', 'ai-plan-runner.mjs');
+    const job: AiExecutionJob = {
+      jobId,
+      status: 'running',
+      branchName: String(plan.branchName),
+      requestedBy: actorEmail || 'unknown-super-admin',
+      startedAt: new Date().toISOString(),
+      logTail: [`Started runner for branch ${String(plan.branchName)} (job ${jobId})`],
+    };
+    executionJobs.set(jobId, job);
+
+    const child = spawn(process.execPath, [runnerPath, planFile], {
+      cwd: this.workspaceRoot,
+      env: {
+        ...process.env,
+        PROJECT_SCAN_ROOT: this.workspaceRoot,
+        AI_RUNNER_AUTO_PUSH: input?.autoPush ? '1' : '0',
+        AI_RUNNER_AUTO_DEPLOY: input?.autoDeploy ? '1' : '0',
+      },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+
+    const appendLines = (chunk: Buffer) => {
+      const lines = chunk.toString('utf8').split(/\r?\n/).filter(Boolean);
+      job.logTail = [...job.logTail, ...lines].slice(-80);
+    };
+
+    child.stdout?.on('data', appendLines);
+    child.stderr?.on('data', appendLines);
+
+    child.on('close', (code) => {
+      job.exitCode = code;
+      job.finishedAt = new Date().toISOString();
+      if (code === 0) {
+        job.status = 'succeeded';
+      } else {
+        job.status = 'failed';
+        job.error = job.logTail.slice(-5).join(' | ') || `Runner exited with code ${code}`;
+      }
+    });
+
+    return job;
+  }
+
+  async getAiPlanExecutionStatus(actorRole: string, jobId: string): Promise<AiExecutionJob> {
+    this.assertSuperAdmin(actorRole);
+    const cleanId = (jobId || '').trim();
+    const runnerUrl = (process.env.AI_PLAN_RUNNER_URL || '').trim().replace(/\/+$/, '');
+    if (runnerUrl && cleanId) {
+      const res = await fetch(`${runnerUrl}/jobs/${encodeURIComponent(cleanId)}`, {
+        method: 'GET',
+        cache: 'no-store',
+      });
+      if (res.ok) {
+        const remoteJob = (await res.json()) as AiExecutionJob;
+        executionJobs.set(cleanId, remoteJob);
+        return remoteJob;
+      }
+    }
+    const job = executionJobs.get(cleanId);
+    if (!job) {
+      throw new BadGatewayException(`Không tìm thấy job thực thi: ${jobId}`);
+    }
+    return job;
+  }
+
 }

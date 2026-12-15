@@ -1,7 +1,7 @@
 'use client';
 
 import axios, { AxiosError } from 'axios';
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 
 export interface LayerScanReport {
   layer: string;
@@ -101,6 +101,18 @@ interface ProjectLayerScannerProps {
   userEmail?: string | null;
 }
 
+interface AiExecutionJobState {
+  jobId: string;
+  status: 'running' | 'succeeded' | 'failed';
+  branchName: string;
+  requestedBy?: string;
+  startedAt?: string;
+  finishedAt?: string;
+  exitCode?: number | null;
+  logTail?: string[];
+  error?: string;
+}
+
 export function ProjectLayerScanner({ userRole, userEmail }: ProjectLayerScannerProps) {
   const normalizedRole = (userRole || '').trim().toUpperCase();
   const isSuperAdmin = normalizedRole === 'SUPER_ADMIN' || normalizedRole === 'SUPERADMIN';
@@ -116,14 +128,81 @@ export function ProjectLayerScanner({ userRole, userEmail }: ProjectLayerScanner
   const [aiReview, setAiReview] = useState<ProjectAiReviewResult | null>(null);
   const [aiPlan, setAiPlan] = useState<ProjectAiPlanResult | null>(null);
 
-  if (!isSuperAdmin) {
-    return null;
-  }
+  const [execJob, setExecJob] = useState<AiExecutionJobState | null>(null);
+  const [executingPlan, setExecutingPlan] = useState(false);
+  const [autoPushExec, setAutoPushExec] = useState(false);
+  const [autoDeployExec, setAutoDeployExec] = useState(false);
+  const [execError, setExecError] = useState<string | null>(null);
 
   const authHeaders = {
     'x-user-role': normalizedRole,
     ...(userEmail ? { 'x-user-email': userEmail } : {}),
   };
+
+  const handleExecutePlan = async () => {
+    if (!aiPlan || executingPlan) return;
+    setExecutingPlan(true);
+    setExecError(null);
+    try {
+      const res = await fetch('/api/admin/project-scan/ai-execute', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...authHeaders,
+        },
+        body: JSON.stringify({
+          plan: aiPlan,
+          autoPush: autoPushExec,
+          autoDeploy: autoDeployExec,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data?.error || data?.message || `Lỗi khởi chạy AI Plan (${res.status})`);
+      }
+      setExecJob(data as AiExecutionJobState);
+    } catch (err: unknown) {
+      setExecError(err instanceof Error ? err.message : 'Không thể thực thi AI Plan');
+      setExecutingPlan(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!execJob || execJob.status !== 'running') {
+      if (execJob && execJob.status !== 'running') {
+        setExecutingPlan(false);
+      }
+      return;
+    }
+
+    const timer = setInterval(async () => {
+      try {
+        const res = await fetch(
+          `/api/admin/project-scan/ai-execute?jobId=${encodeURIComponent(execJob.jobId)}`,
+          {
+            method: 'GET',
+            headers: authHeaders,
+            cache: 'no-store',
+          },
+        );
+        const data = await res.json().catch(() => null);
+        if (res.ok && data && typeof data.jobId === 'string') {
+          setExecJob(data as AiExecutionJobState);
+          if (data.status !== 'running') {
+            setExecutingPlan(false);
+          }
+        }
+      } catch {
+        // Thử lại ở chu kỳ kế tiếp
+      }
+    }, 2000);
+
+    return () => clearInterval(timer);
+  }, [execJob]);
+
+  if (!isSuperAdmin) {
+    return null;
+  }
 
   const handleRunScan = async () => {
     setLoading(true);
@@ -494,6 +573,81 @@ export function ProjectLayerScanner({ userRole, userEmail }: ProjectLayerScanner
               ))}
             </div>
           )}
+
+          <div className="mt-3 rounded-lg border border-neutral-800 bg-neutral-950/80 p-3 space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-4 text-[11px] text-neutral-300">
+                <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={autoDeployExec}
+                    onChange={(e) => setAutoDeployExec(e.target.checked)}
+                    disabled={executingPlan}
+                  />
+                  <span>Tự động Deploy</span>
+                </label>
+                <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={autoPushExec}
+                    onChange={(e) => setAutoPushExec(e.target.checked)}
+                    disabled={executingPlan}
+                  />
+                  <span>Tự động Git Push</span>
+                </label>
+              </div>
+
+              <button
+                type="button"
+                onClick={handleExecutePlan}
+                disabled={executingPlan || !aiPlan}
+                className="rounded-md bg-emerald-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-emerald-500 disabled:opacity-50"
+              >
+                {executingPlan ? 'Đang thực thi Plan...' : 'Thực thi AI Plan'}
+              </button>
+            </div>
+
+            {execError && (
+              <div className="rounded border border-red-500/40 bg-red-950/50 px-2.5 py-1.5 text-[11px] text-red-200">
+                {execError}
+              </div>
+            )}
+
+            {execJob && (
+              <div className="space-y-2 text-[11px]">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-neutral-300">
+                  <span>
+                    Job <strong className="font-mono text-white">{execJob.jobId}</strong> · Nhánh{' '}
+                    <strong className="font-mono text-emerald-300">{execJob.branchName}</strong>
+                  </span>
+                  <span
+                    className={
+                      execJob.status === 'succeeded'
+                        ? 'rounded bg-emerald-500/20 px-2 py-0.5 font-medium text-emerald-300'
+                        : execJob.status === 'failed'
+                        ? 'rounded bg-red-500/20 px-2 py-0.5 font-medium text-red-300'
+                        : 'rounded bg-amber-500/20 px-2 py-0.5 font-medium text-amber-300'
+                    }
+                  >
+                    {execJob.status.toUpperCase()}
+                  </span>
+                </div>
+
+                {execJob.error && (
+                  <div className="rounded border border-red-500/30 bg-red-950/40 p-2 text-red-200">
+                    {execJob.error}
+                  </div>
+                )}
+
+                <pre className="max-h-52 overflow-y-auto rounded bg-black/75 p-2 font-mono text-[11px] leading-relaxed text-neutral-200 whitespace-pre-wrap">
+                  {(execJob.logTail && execJob.logTail.length > 0
+                    ? execJob.logTail
+                    : ['Đang chờ log từ runner...']
+                  ).join('\n')}
+                </pre>
+              </div>
+            )}
+          </div>
         </div>
       )}
     </section>
