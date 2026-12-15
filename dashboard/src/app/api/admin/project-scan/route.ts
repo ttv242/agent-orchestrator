@@ -2,7 +2,7 @@ import axios, { AxiosError } from 'axios';
 import { NextRequest, NextResponse } from 'next/server';
 
 function normalizeRole(raw?: string | null): string {
-  return (raw || '').trim().toUpperCase();
+  return (raw || '').trim();
 }
 
 export async function GET(req: NextRequest) {
@@ -10,11 +10,11 @@ export async function GET(req: NextRequest) {
   const roleCookie = req.cookies.get('user_role')?.value || req.cookies.get('role')?.value;
   const role = normalizeRole(roleHeader || roleCookie);
 
-  if (role !== 'SUPER_ADMIN' && role !== 'SUPERADMIN') {
+  if (role !== 'SUPER_ADMIN') {
     return NextResponse.json(
       { 
         error: 'Truy cập bị từ chối',
-        detail: 'Yêu cầu quyền SUPER_ADMIN hợp lệ để thực hiện quét toàn bộ đa tầng dự án.' 
+        detail: 'Yêu cầu chính xác quyền SUPER_ADMIN để thực hiện quét toàn bộ đa tầng dự án.' 
       },
       { status: 403 }
     );
@@ -24,6 +24,11 @@ export async function GET(req: NextRequest) {
     req.headers.get('x-user-email') ||
     req.cookies.get('user_email')?.value ||
     'super-admin';
+
+  const internalToken =
+    req.headers.get('x-internal-token') ||
+    process.env.ORCHESTRATOR_INTERNAL_TOKEN ||
+    '';
 
   const baseUrl =
     process.env.ORCHESTRATOR_INTERNAL_URL ||
@@ -35,6 +40,7 @@ export async function GET(req: NextRequest) {
       headers: {
         'x-user-role': role,
         'x-user-email': email,
+        ...(internalToken ? { 'x-internal-token': internalToken } : {}),
       },
       timeout: 15000,
     });

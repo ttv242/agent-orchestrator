@@ -435,6 +435,9 @@ export function TerminalDashboard({
     if (item.id === "routes") {
       return { ...item, label: t.routesLabel, shortLabel: t.routesShort, desc: t.routesDesc };
     }
+    if (item.id === "project-scan") {
+      return { ...item, label: "Project Scan", shortLabel: "Scan", desc: item.desc };
+    }
     return { ...item, label: t.adminLabel, shortLabel: t.adminShort, desc: t.adminDesc };
   });
   const [adminDropdownOpen, setAdminDropdownOpen] = useState(true);

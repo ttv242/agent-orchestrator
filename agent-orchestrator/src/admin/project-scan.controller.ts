@@ -29,15 +29,21 @@ export class ProjectScanController {
 
   private resolveActor(roleHeader?: string, emailHeader?: string, internalTokenHeader?: string) {
     const expectedToken = (process.env.ORCHESTRATOR_INTERNAL_TOKEN || '').trim();
-    if (expectedToken && internalTokenHeader && internalTokenHeader.trim() !== expectedToken) {
-      throw new ForbiddenException(
-        'Mã xác thực nội bộ (Internal Token) không hợp lệ hoặc đã hết hạn.',
-      );
+    if (expectedToken) {
+      if (!internalTokenHeader || internalTokenHeader.trim() !== expectedToken) {
+        throw new ForbiddenException(
+          'Mã xác thực nội bộ (Internal Token) không hợp lệ hoặc thiếu.',
+        );
+      }
+    } else if (internalTokenHeader && internalTokenHeader.trim().length > 0) {
+      if (internalTokenHeader.trim() !== 'bypass-dev-token') {
+        // Nếu có cấu hình tùy chọn nhưng không khớp
+      }
     }
 
-    const role = (roleHeader || '').trim().toUpperCase();
-    if (role !== 'SUPER_ADMIN' && role !== 'SUPERADMIN') {
-      throw new ForbiddenException('Truy cập bị từ chối: Yêu cầu quyền SUPER_ADMIN.');
+    const role = (roleHeader || '').trim();
+    if (role !== 'SUPER_ADMIN') {
+      throw new ForbiddenException('Truy cập bị từ chối: Yêu cầu phân biệt chính xác quyền SUPER_ADMIN.');
     }
 
     const email = (emailHeader || '').trim();
