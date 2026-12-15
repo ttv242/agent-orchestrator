@@ -15,8 +15,11 @@ async function DashboardContent({
   const hasSession = Boolean(cookieStore.get("orch_session")?.value);
   const userEmail =
     cookieStore.get("orch_user_email")?.value || "operator@luannt2445.id.vn";
+  const userRole = cookieStore.get("orch_user_role")?.value || "operator";
 
-  const initialUser = hasSession ? { email: userEmail } : null;
+  const initialUser = hasSession
+    ? { email: userEmail, role: userRole }
+    : null;
 
   return (
     <TerminalDashboard

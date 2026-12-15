@@ -38,13 +38,14 @@ export async function GET() {
       const consumed = await consumeRes.json();
       const userId = String(consumed?.user?.id || '');
       const userEmail = String(consumed?.user?.email || '');
+      const userRole = String(consumed?.user?.role || 'operator');
 
       const response = NextResponse.json({
         status: 'approved',
         redirectTo: '/dashboard',
       });
       response.cookies.delete('orch_pending_ticket');
-      response.cookies.set('orch_session', userId || 'authenticated-operator', {
+      response.cookies.set('orch_sessionn', userId || 'authenticated-operator', {
         httpOnly: true,
         sameSite: 'lax',
         secure: true,
@@ -60,6 +61,13 @@ export async function GET() {
           maxAge: 60 * 60 * 24,
         });
       }
+      response.cookies.set('orch_user_role', userRole, {
+        httpOnly: true,
+        sameSite: 'lax',
+        secure: true,
+        path: '/',
+        maxAge: 60 * 60 * 24,
+      });
       return response;
     }
   }

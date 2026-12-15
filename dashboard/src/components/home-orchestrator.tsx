@@ -1,5 +1,6 @@
 "use client";
 
+
 import React from "react";
 import Link from "next/link";
 import { motion } from "motion/react";
@@ -16,6 +17,8 @@ import {
 } from "lucide-react";
 import { BlurFade } from "@/components/ui/blur-fade";
 import { NumberTicker } from "@/components/ui/number-ticker";
+import { LanguageSwitcher } from "@/components/language-switcher";
+import { useI18n } from "@/components/i18n-provider";
 
 const LAYERS = [
   {
@@ -57,9 +60,14 @@ const METRICS = [
 ];
 
 export function HomeOrchestrator() {
+  const { dict } = useI18n();
+
   return (
     <div className="relative min-h-screen bg-zinc-950 text-zinc-100 font-mono overflow-x-hidden selection:bg-emerald-500/30 selection:text-emerald-200">
-      {/* Subtle dark grid & ambient glow */}
+      <div className="fixed right-4 top-4 z-50">
+        <LanguageSwitcher />
+      </div>
+
       <div
         aria-hidden="true"
         className="pointer-events-none fixed inset-0 bg-[radial-gradient(circle_at_top,rgba(16,185,129,0.12),transparent_55%),linear-gradient(to_bottom,rgba(24,24,27,0.4),rgba(9,9,11,0.98))]"
@@ -70,12 +78,11 @@ export function HomeOrchestrator() {
       />
 
       <div className="relative mx-auto max-w-6xl px-6 py-10">
-        {/* Top bar */}
         <motion.header
           initial={{ opacity: 0, y: -10 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
-          className="flex flex-wrap items-center justify-between gap-4 border-b border-zinc-800/90 pb-5"
+          className="flex flex-wrap items-center justify-between gap-4 border-b border-zinc-800/90 pb-5 pr-28 sm:pr-32"
         >
           <div className="flex items-center gap-3">
             <span className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-emerald-500/40 bg-emerald-500/10 text-emerald-400">
@@ -86,7 +93,7 @@ export function HomeOrchestrator() {
                 AGENT-ORCHESTRATOR // CORE RUNTIME
               </p>
               <p className="text-xs text-zinc-400">
-                5-Layer Autonomous Execution Stack
+                {dict.homeBadge}
               </p>
             </div>
           </div>
@@ -102,14 +109,13 @@ export function HomeOrchestrator() {
                 className="inline-flex items-center gap-1.5 rounded-md border border-emerald-400/50 bg-emerald-500/15 px-3.5 py-1.5 text-xs font-medium text-emerald-300 hover:bg-emerald-500/25 transition-colors"
               >
                 <Lock className="h-3.5 w-3.5" />
-                Open Terminal
+                {dict.openDashboard}
                 <ArrowUpRight className="h-3.5 w-3.5" />
               </Link>
             </motion.div>
           </div>
         </motion.header>
 
-        {/* Hero section */}
         <section className="pt-12 pb-10">
           <BlurFade delay={0.06} inView>
             <div className="inline-flex items-center gap-2 rounded-md border border-zinc-800 bg-zinc-900/70 px-3 py-1 text-xs text-zinc-400 mb-5">
@@ -120,17 +126,13 @@ export function HomeOrchestrator() {
 
           <BlurFade delay={0.12} inView>
             <h1 className="max-w-3xl text-3xl sm:text-5xl font-semibold tracking-tight text-zinc-50 leading-tight">
-              Deterministic control over a{" "}
-              <span className="text-emerald-400">5-layer AI orchestration</span>{" "}
-              stack.
+              {dict.homeTitle}
             </h1>
           </BlurFade>
 
           <BlurFade delay={0.18} inView>
             <p className="mt-4 max-w-2xl text-sm sm:text-base text-zinc-400 leading-relaxed">
-              Monitor stack health, run live model checks, and inspect execution
-              traces from a locked terminal console. Every request passes through
-              Next.js route handlers with session gating.
+              {dict.homeSubtitle}
             </p>
           </BlurFade>
 
@@ -141,7 +143,7 @@ export function HomeOrchestrator() {
                   href="/dashboard"
                   className="inline-flex items-center gap-2 rounded-md bg-emerald-400 px-4 py-2.5 text-xs sm:text-sm font-semibold text-zinc-950 hover:bg-emerald-300 transition-colors"
                 >
-                  Launch Terminal Console
+                  {dict.openDashboard}
                   <ArrowUpRight className="h-4 w-4" />
                 </Link>
               </motion.div>
@@ -150,14 +152,13 @@ export function HomeOrchestrator() {
                   href="/api/auth/google/start"
                   className="inline-flex items-center gap-2 rounded-md border border-zinc-700 bg-zinc-900 px-4 py-2.5 text-xs sm:text-sm text-zinc-200 hover:border-zinc-500 hover:bg-zinc-800/80 transition-colors"
                 >
-                  Sign in with Google
+                  {dict.signInGoogle}
                 </a>
               </motion.div>
             </div>
           </BlurFade>
         </section>
 
-        {/* Metrics row with NumberTicker */}
         <section className="grid grid-cols-1 sm:grid-cols-3 gap-4 py-4">
           {METRICS.map((item, idx) => (
             <motion.div
@@ -185,7 +186,6 @@ export function HomeOrchestrator() {
           ))}
         </section>
 
-        {/* 5-Layer Stack Grid */}
         <section className="pt-8 pb-12">
           <BlurFade delay={0.1} inView>
             <div className="flex items-center justify-between mb-4">
