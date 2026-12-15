@@ -22,7 +22,7 @@ export class ProjectScanController {
   private resolveActor(roleHeader?: string, emailHeader?: string, internalTokenHeader?: string) {
     const expectedToken = (process.env.ORCHESTRATOR_INTERNAL_TOKEN || '').trim();
     if (expectedToken && internalTokenHeader && internalTokenHeader.trim() !== expectedToken) {
-      throw new ForbiddenException('Invalid internal orchestrator token.');
+      throw new ForbiddenException('Mã xác thực nội bộ (Internal Token) không hợp lệ hoặc đã hết hạn.');
     }
 
     const role = (roleHeader || '').trim().toUpperCase();

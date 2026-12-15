@@ -12,7 +12,10 @@ export async function POST(req: NextRequest) {
 
   if (role !== 'SUPER_ADMIN' && role !== 'SUPERADMIN') {
     return NextResponse.json(
-      { error: 'Forbidden: SUPER_ADMIN role is required for AI implementation plan.' },
+      { 
+        error: 'Truy cập bị từ chối',
+        detail: 'Yêu cầu quyền SUPER_ADMIN hợp lệ để tạo kế hoạch triển khai AI.' 
+      },
       { status: 403 },
     );
   }
@@ -44,17 +47,27 @@ export async function POST(req: NextRequest) {
     return NextResponse.json(upstream.data, { status: upstream.status });
   } catch (err: unknown) {
     if (axios.isAxiosError(err)) {
-      const axErr = err as AxiosError;
+      const axErr = err as AxiosError<{ error?: string; detail?: string; message?: string }>;
       const status = axErr.response?.status || 502;
-      const data = axErr.response?.data ?? {
-        error: 'Upstream AI plan error',
-        detail: axErr.message,
-      };
-      return NextResponse.json(data, { status });
+      const rawData = axErr.response?.data;
+      const detailMsg =
+        rawData?.detail ||
+        rawData?.error ||
+        rawData?.message ||
+        axErr.message ||
+        'Lỗi từ dịch vụ AI plan phía Backend.';
+
+      return NextResponse.json(
+        {
+          error: 'Lỗi AI plan từ hệ thống thượng nguồn',
+          detail: detailMsg,
+        },
+        { status },
+      );
     }
-    const message = err instanceof Error ? err.message : 'Failed to reach agent-orchestrator';
+    const message = err instanceof Error ? err.message : 'Không thể kết nối đến agent-orchestrator.';
     return NextResponse.json(
-      { error: 'Upstream AI plan error', detail: message },
+      { error: 'Lỗi kết nối thượng nguồn AI plan', detail: message },
       { status: 502 },
     );
   }

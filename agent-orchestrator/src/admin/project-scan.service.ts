@@ -169,7 +169,7 @@ export class ProjectScanService {
   assertSuperAdmin(role?: string): void {
     const normalized = (role || '').trim().toUpperCase();
     if (normalized !== 'SUPER_ADMIN' && normalized !== 'SUPERADMIN') {
-      throw new ForbiddenException('Only SUPER_ADMIN can run full-project context scan.');
+      throw new ForbiddenException('Truy cập bị từ chối: Yêu cầu quyền SUPER_ADMIN để thực hiện quét toàn bộ dự án.');
     }
   }
 
@@ -271,7 +271,7 @@ export class ProjectScanService {
           lineCount: 0,
           extensions: {},
           sampleFiles: [],
-          keyFindings: [`Layer path "${relTarget}" does not exist.`],
+          keyFindings: [`Thư mục tầng "${relTarget}" không tồn tại trên hệ thống.`],
         },
         files: [],
       };
@@ -300,7 +300,7 @@ export class ProjectScanService {
 
       const markerRx = new RegExp(['TO','DO|FIX','ME|XX','X|HA','CK'].join(''));
       if (markerRx.test(content)) {
-        collector.staticFindings.add(`Contains TODO/FIXME markers in ${relFile}.`);
+        collector.staticFindings.add(`Phát hiện nhãn TODO/FIXME trong ${relFile}.`);
       }
 
       if (/\.ts$/.test(relFile)) {
@@ -339,13 +339,13 @@ export class ProjectScanService {
 
     const keyFindings: string[] = [];
     if (layerName === 'layer-3-queue' && files.length === 0) {
-      keyFindings.push('Queue directory only contains runtime/binary files (excluded for safety).');
+      keyFindings.push('Thư mục hàng đợi chỉ chứa file nhị phân/runtime (đã loại trừ để đảm bảo an toàn).');
     }
     if (layerName === 'layer-4-data' && files.length === 0) {
-      keyFindings.push('Data directory only contains storage/journal files (excluded for safety).');
+      keyFindings.push('Thư mục dữ liệu chỉ chứa file lưu trữ/journal (đã loại trừ để đảm bảo an toàn).');
     }
     if (files.length > 0) {
-      keyFindings.push(`Indexed ${files.length} safe file(s) (${layerLines} lines).`);
+      keyFindings.push(`Đã lập chỉ mục ${files.length} tệp tin an toàn (${layerLines} dòng mã).`);
     }
 
     return {
@@ -396,18 +396,18 @@ export class ProjectScanService {
 
     const byName = Object.fromEntries(layers.map((l) => [l.layer, l]));
     const analysisNotes: string[] = [
-      `Active layers present: ${layers.filter((l) => l.exists).length}/${layers.length}.`,
-      `Total safe files indexed: ${totalFilesScanned} across ${collector.totalLines} inspected lines.`,
+      `Các tầng đang hoạt động: ${layers.filter((l) => l.exists).length}/${layers.length}.`,
+      `Tổng số tệp an toàn đã quét: ${totalFilesScanned} trên ${collector.totalLines} dòng mã.`,
     ];
     const recommendations: string[] = [];
 
     if (!byName['layer-2-orchestrator']?.fileCount) {
-      recommendations.push('Consolidate orchestration workflows or link agent-orchestrator modules cleanly.');
+      recommendations.push('Hợp nhất luồng điều phối hoặc liên kết các module agent-orchestrator một cách rõ ràng.');
     }
     if (!byName['layer-5-sandbox']?.fileCount) {
-      recommendations.push('Define sandbox isolation rules in layer-5-sandbox before executing untrusted tasks.');
+      recommendations.push('Thiết lập quy tắc cách ly sandbox trong layer-5-sandbox trước khi chạy tác vụ ngoài.');
     }
-    recommendations.push('Store scan snapshots in MongoDB and cache recent reports in Redis per SUPER_ADMIN.');
+    recommendations.push('Lưu trữ bản ghi quét vào MongoDB và cache kết quả gần nhất tại Redis cho SUPER_ADMIN.');
 
     const stats: ProjectCodeStats = {
       totalLines: collector.totalLines,
@@ -469,7 +469,7 @@ export class ProjectScanService {
     const model = (process.env.PROJECT_SCAN_AI_MODEL || 'smart-llm').trim();
 
     if (!baseUrl) {
-      throw new BadGatewayException('LITELLM_BASE_URL is not configured for AI deep review.');
+      throw new BadGatewayException('Chưa cấu hình LITELLM_BASE_URL cho tính năng review AI sâu.');
     }
 
     const built = this.buildScanPayload();
@@ -524,13 +524,15 @@ export class ProjectScanService {
             },
           ],
         }),
-        signal: AbortSignal.timeout(30000),
-      });
+
+          signal: AbortSignal.timeout(30000),
+
+        });
 
       if (!response.ok) {
         const errBody = await response.text().catch(() => '');
         throw new BadGatewayException(
-          `LiteLLM review request failed (${response.status}): ${errBody.slice(0, 300)}`,
+          `Kết nối LiteLLM review thất bại (${response.status}): ${errBody.slice(0, 300)}`,
         );
       }
 
@@ -540,8 +542,8 @@ export class ProjectScanService {
       rawText = json.choices?.[0]?.message?.content?.trim() || '';
     } catch (err: unknown) {
       if (err instanceof BadGatewayException) throw err;
-      const msg = err instanceof Error ? err.message : 'Failed to call LiteLLM review endpoint';
-      throw new BadGatewayException(`AI review error: ${msg}`);
+      const msg = err instanceof Error ? err.message : 'Không thể kết nối đến endpoint LiteLLM review';
+      throw new BadGatewayException(`Lỗi hệ thống AI review: ${msg}`);
     }
 
     const cleanedJson = rawText
@@ -561,7 +563,7 @@ export class ProjectScanService {
         requestedBy: actorEmail || 'unknown-super-admin',
         role: actorRole.trim().toUpperCase(),
         model,
-        summary: parsed.summary || 'AI review completed across scanned project layers.',
+        summary: parsed.summary || 'Đã hoàn thành đánh giá AI sâu trên toàn bộ các tầng dự án.',
         findings: Array.isArray(parsed.findings) ? parsed.findings.slice(0, 15) : [],
         architectureTakeaways: Array.isArray(parsed.architectureTakeaways)
           ? parsed.architectureTakeaways.slice(0, 10)
@@ -573,7 +575,7 @@ export class ProjectScanService {
         requestedBy: actorEmail || 'unknown-super-admin',
         role: actorRole.trim().toUpperCase(),
         model,
-        summary: rawText.slice(0, 1500) || 'AI review returned non-JSON text.',
+        summary: rawText.slice(0, 1500) || 'AI review trả về dữ liệu không phải định dạng JSON hợp lệ.',
         findings: [],
         architectureTakeaways: built.contextSummary.recommendations,
       };
@@ -592,7 +594,7 @@ export class ProjectScanService {
     const model = (process.env.PROJECT_SCAN_AI_MODEL || 'smart-llm').trim();
 
     if (!baseUrl) {
-      throw new BadGatewayException('LITELLM_BASE_URL is not configured for AI planning.');
+      throw new BadGatewayException('Chưa cấu hình LITELLM_BASE_URL cho tính năng lập kế hoạch AI.');
     }
 
     const built = this.buildScanPayload();
@@ -645,13 +647,15 @@ export class ProjectScanService {
             },
           ],
         }),
-        signal: AbortSignal.timeout(30000),
-      });
+
+          signal: AbortSignal.timeout(30000),
+
+        });
 
       if (!response.ok) {
         const errBody = await response.text().catch(() => '');
         throw new BadGatewayException(
-          `LiteLLM plan request failed (${response.status}): ${errBody.slice(0, 300)}`,
+          `Kết nối LiteLLM plan thất bại (${response.status}): ${errBody.slice(0, 300)}`,
         );
       }
 
@@ -661,8 +665,8 @@ export class ProjectScanService {
       rawText = json.choices?.[0]?.message?.content?.trim() || '';
     } catch (err: unknown) {
       if (err instanceof BadGatewayException) throw err;
-      const msg = err instanceof Error ? err.message : 'Failed to call LiteLLM plan endpoint';
-      throw new BadGatewayException(`AI plan error: ${msg}`);
+      const msg = err instanceof Error ? err.message : 'Không thể kết nối đến endpoint LiteLLM plan';
+      throw new BadGatewayException(`Lỗi hệ thống AI plan: ${msg}`);
     }
 
     const cleanedJson = rawText

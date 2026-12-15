@@ -137,14 +137,12 @@ export function ProjectLayerScanner({ userRole, userEmail }: ProjectLayerScanner
     } catch (err: unknown) {
       if (axios.isAxiosError(err)) {
         const axErr = err as AxiosError<{ error?: string; detail?: string }>;
-        const msg =
-          axErr.response?.data?.error ||
-          axErr.response?.data?.detail ||
-          axErr.message ||
-          'Failed to scan project layers';
-        setError(`${msg} (${axErr.response?.status || 'network'})`);
+        const errTitle = axErr.response?.data?.error || 'Lỗi quét dự án';
+        const errDetail = axErr.response?.data?.detail || axErr.message || 'Không rõ nguyên nhân';
+        const status = axErr.response?.status || 'Mất kết nối';
+        setError(`[${status}] ${errTitle}: ${errDetail}`);
       } else {
-        setError(err instanceof Error ? err.message : 'Unexpected scan error');
+        setError(err instanceof Error ? err.message : 'Đã xảy ra lỗi không mong muốn khi quét dự án');
       }
     } finally {
       setLoading(false);
@@ -167,14 +165,12 @@ export function ProjectLayerScanner({ userRole, userEmail }: ProjectLayerScanner
     } catch (err: unknown) {
       if (axios.isAxiosError(err)) {
         const axErr = err as AxiosError<{ error?: string; detail?: string }>;
-        const msg =
-          axErr.response?.data?.error ||
-          axErr.response?.data?.detail ||
-          axErr.message ||
-          'Failed to run AI deep review';
-        setAiError(`${msg} (${axErr.response?.status || 'network'})`);
+        const errTitle = axErr.response?.data?.error || 'Lỗi AI Review';
+        const errDetail = axErr.response?.data?.detail || axErr.message || 'Không rõ nguyên nhân';
+        const status = axErr.response?.status || 'Mất kết nối';
+        setAiError(`[${status}] ${errTitle}: ${errDetail}`);
       } else {
-        setAiError(err instanceof Error ? err.message : 'Unexpected AI review error');
+        setAiError(err instanceof Error ? err.message : 'Đã xảy ra lỗi không mong muốn khi chạy AI Review');
       }
     } finally {
       setAiLoading(false);
@@ -199,14 +195,12 @@ export function ProjectLayerScanner({ userRole, userEmail }: ProjectLayerScanner
     } catch (err: unknown) {
       if (axios.isAxiosError(err)) {
         const axErr = err as AxiosError<{ error?: string; detail?: string }>;
-        const msg =
-          axErr.response?.data?.error ||
-          axErr.response?.data?.detail ||
-          axErr.message ||
-          'Failed to create AI plan';
-        setPlanError(`${msg} (${axErr.response?.status || 'network'})`);
+        const errTitle = axErr.response?.data?.error || 'Lỗi AI Plan';
+        const errDetail = axErr.response?.data?.detail || axErr.message || 'Không rõ nguyên nhân';
+        const status = axErr.response?.status || 'Mất kết nối';
+        setPlanError(`[${status}] ${errTitle}: ${errDetail}`);
       } else {
-        setPlanError(err instanceof Error ? err.message : 'Unexpected AI plan error');
+        setPlanError(err instanceof Error ? err.message : 'Đã xảy ra lỗi không mong muốn khi tạo AI Plan');
       }
     } finally {
       setPlanLoading(false);
@@ -231,7 +225,7 @@ export function ProjectLayerScanner({ userRole, userEmail }: ProjectLayerScanner
             disabled={loading}
             className="rounded-lg bg-amber-500 px-3.5 py-2 text-xs font-semibold text-neutral-950 hover:bg-amber-400 disabled:opacity-50"
           >
-            {loading ? 'Scanning layers...' : 'Scan All Project Layers'}
+            {loading ? 'Đang quét các tầng...' : 'Scan All Project Layers'}
           </button>
           <button
             type="button"
@@ -239,7 +233,7 @@ export function ProjectLayerScanner({ userRole, userEmail }: ProjectLayerScanner
             disabled={aiLoading}
             className="rounded-lg border border-amber-400/50 bg-neutral-900 px-3.5 py-2 text-xs font-semibold text-amber-300 hover:bg-neutral-800 disabled:opacity-50"
           >
-            {aiLoading ? 'Running AI Review...' : 'Run AI Deep Review'}
+            {aiLoading ? 'Đang phân tích AI...' : 'Run AI Deep Review'}
           </button>
           <button
             type="button"
@@ -247,7 +241,7 @@ export function ProjectLayerScanner({ userRole, userEmail }: ProjectLayerScanner
             disabled={planLoading}
             className="rounded-lg border border-emerald-400/50 bg-neutral-900 px-3.5 py-2 text-xs font-semibold text-emerald-300 hover:bg-neutral-800 disabled:opacity-50"
           >
-            {planLoading ? 'Planning...' : 'Tạo AI Plan'}
+            {planLoading ? 'Đang lập kế hoạch...' : 'Tạo AI Plan'}
           </button>
         </div>
       </div>
@@ -263,8 +257,9 @@ export function ProjectLayerScanner({ userRole, userEmail }: ProjectLayerScanner
       </div>
 
       {error && (
-        <div className="rounded-lg border border-red-500/40 bg-red-950/40 px-3 py-2 text-xs text-red-200">
-          {error}
+        <div className="rounded-lg border border-red-500/50 bg-red-950/60 p-3 text-xs text-red-200 flex items-start gap-2 shadow-lg">
+          <span className="font-bold uppercase tracking-wider text-red-400 shrink-0">Lỗi Quét Dự Án:</span>
+          <span className="break-words flex-1 font-mono leading-relaxed">{error}</span>
         </div>
       )}
 
@@ -383,8 +378,9 @@ export function ProjectLayerScanner({ userRole, userEmail }: ProjectLayerScanner
       )}
 
       {aiError && (
-        <div className="rounded-lg border border-red-500/40 bg-red-950/40 px-3 py-2 text-xs text-red-200">
-          {aiError}
+        <div className="rounded-lg border border-red-500/50 bg-red-950/60 p-3 text-xs text-red-200 flex items-start gap-2 shadow-lg">
+          <span className="font-bold uppercase tracking-wider text-red-400 shrink-0">Lỗi AI Review:</span>
+          <span className="break-words flex-1 font-mono leading-relaxed">{aiError}</span>
         </div>
       )}
 
@@ -425,8 +421,9 @@ export function ProjectLayerScanner({ userRole, userEmail }: ProjectLayerScanner
       )}
 
       {planError && (
-        <div className="rounded-lg border border-red-500/40 bg-red-950/40 px-3 py-2 text-xs text-red-200">
-          {planError}
+        <div className="rounded-lg border border-red-500/50 bg-red-950/60 p-3 text-xs text-red-200 flex items-start gap-2 shadow-lg">
+          <span className="font-bold uppercase tracking-wider text-red-400 shrink-0">Lỗi AI Plan:</span>
+          <span className="break-words flex-1 font-mono leading-relaxed">{planError}</span>
         </div>
       )}
 

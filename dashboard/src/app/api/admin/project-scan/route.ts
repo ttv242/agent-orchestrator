@@ -12,7 +12,10 @@ export async function GET(req: NextRequest) {
 
   if (role !== 'SUPER_ADMIN' && role !== 'SUPERADMIN') {
     return NextResponse.json(
-      { error: 'Forbidden: SUPER_ADMIN role is required for full-project multi-layer scan.' },
+      { 
+        error: 'Truy cập bị từ chối',
+        detail: 'Yêu cầu quyền SUPER_ADMIN hợp lệ để thực hiện quét toàn bộ đa tầng dự án.' 
+      },
       { status: 403 }
     );
   }
@@ -39,17 +42,27 @@ export async function GET(req: NextRequest) {
     return NextResponse.json(upstream.data, { status: upstream.status });
   } catch (err: unknown) {
     if (axios.isAxiosError(err)) {
-      const axErr = err as AxiosError;
+      const axErr = err as AxiosError<{ error?: string; detail?: string; message?: string }>;
       const status = axErr.response?.status || 502;
-      const data = axErr.response?.data ?? {
-        error: 'Upstream scan error',
-        detail: axErr.message,
-      };
-      return NextResponse.json(data, { status });
+      const rawData = axErr.response?.data;
+      const detailMsg =
+        rawData?.detail ||
+        rawData?.error ||
+        rawData?.message ||
+        axErr.message ||
+        'Lỗi kết nối đến dịch vụ quét dự án phía Backend.';
+
+      return NextResponse.json(
+        {
+          error: 'Lỗi quét dự án từ hệ thống thượng nguồn',
+          detail: detailMsg,
+        },
+        { status }
+      );
     }
-    const message = err instanceof Error ? err.message : 'Failed to reach agent-orchestrator';
+    const message = err instanceof Error ? err.message : 'Không thể kết nối đến agent-orchestrator.';
     return NextResponse.json(
-      { error: 'Upstream scan error', detail: message },
+      { error: 'Lỗi kết nối thượng nguồn', detail: message },
       { status: 502 }
     );
   }
