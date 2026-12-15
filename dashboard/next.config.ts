@@ -26,8 +26,6 @@ const allowedDevOrigins = Array.from(
 );
 
 const nextConfig: NextConfig = {
-  cacheComponents: true,
-  partialPrefetching: true,
   allowedDevOrigins,
 };
 

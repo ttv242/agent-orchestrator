@@ -1,5 +1,7 @@
 "use client";
 
+import { LanguageSwitcher } from "@/components/language-switcher";
+import { useI18n } from "@/components/i18n-provider";
 import React, { useEffect, useRef, useState } from "react";
 import { ProjectLayerScanner } from './admin/project-layer-scanner';
 import { AnimatePresence, motion, MotionConfig } from "motion/react";
@@ -7,6 +9,7 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import {
   Activity,
+  ChevronDown,
   Check,
   Copy,
   Cpu,
@@ -17,6 +20,8 @@ import {
   RefreshCw,
   Route,
   Server,
+  Languages,
+  ShieldAlert,
   ShieldCheck,
   Terminal as TerminalIcon,
   X,
@@ -39,7 +44,7 @@ import {
 
 export type { UserInfo };
 
-type NavSection = "console" | "telemetry" | "routes" | "project-scan";
+type NavSection = "console" | "telemetry" | "routes" | "project-scan" | "users";
 
 const VIRTUAL_LOAD_LINES = [
   "[stage 1/3] Dispatching prompt payload to /api/llm/test...",
@@ -114,6 +119,12 @@ const NAV_ITEMS: {
     shortLabel: "Scan",
     desc: "SUPER_ADMIN multi-layer project scan",
     icon: Route,
+
+    id: "users",
+    label: "Admin",
+    shortLabel: "Admin",
+    desc: "Users & Blacklist",
+    icon: ShieldAlert,
   },
 ];
 
@@ -399,6 +410,7 @@ export function TerminalDashboard({
   forceLoginFirst?: boolean;
 }) {
   const [activeScanTab, setActiveScanTab] = React.useState<'default' | 'project-scan'>('default');
+  const { locale, dict: t, toggleLocale } = useI18n();
   const dispatch = useAppDispatch();
   const {
     user,
@@ -411,7 +423,264 @@ export function TerminalDashboard({
   } = useAppSelector((state) => state.orchestrator);
 
   const [activeNav, setActiveNav] = useState<NavSection>("console");
+  const isSuperAdmin = user?.role === "super_admin";
+  const visibleNavItems = NAV_ITEMS.filter((item) => item.id !== "users" || isSuperAdmin).map((item) => {
+    if (item.id === "console") {
+      return { ...item, label: t.consoleLabel, shortLabel: t.consoleShort, desc: t.consoleDesc };
+    }
+    if (item.id === "telemetry") {
+      return { ...item, label: t.telemetryLabel, shortLabel: t.telemetryShort, desc: t.telemetryDesc };
+    }
+    if (item.id === "routes") {
+      return { ...item, label: t.routesLabel, shortLabel: t.routesShort, desc: t.routesDesc };
+    }
+    return { ...item, label: t.adminLabel, shortLabel: t.adminShort, desc: t.adminDesc };
+  });
+  const [adminDropdownOpen, setAdminDropdownOpen] = useState(true);
+  const [adminSubSection, setAdminSubSection] = useState<"all" | "users" | "blacklist">("all");
+
+  interface AdminUserItem {
+    id: string;
+    email: string;
+    name: string;
+    role: string;
+    status: "pending" | "approved" | "blacklisted";
+    blacklistedReason?: string;
+    lastLoginAt?: string | null;
+  }
+
+  interface BlacklistItem {
+    id: string;
+    email: string;
+    name: string;
+    status: string;
+    blacklistedAt?: string | null;
+    blacklistedReason?: string;
+  }
+
+  const [adminUsers, setAdminUsers] = useState<AdminUserItem[]>([]);
+  const [blacklistItems, setBlacklistItems] = useState<BlacklistItem[]>([]);
+  const [adminLoading, setAdminLoading] = useState(false);
+  const [adminMessage, setAdminMessage] = useState<string>("");
+  const [userSearch, setUserSearch] = useState("");
+  const [newUserEmail, setNewUserEmail] = useState("");
+  const [newUserName, setNewUserName] = useState("");
+  const [newUserRole, setNewUserRole] = useState("operator");
+  const [newUserStatus, setNewUserStatus] = useState<"pending" | "approved" | "blacklisted">("approved");
+  const [editingUserId, setEditingUserId] = useState<string | null>(null);
+  const [editUserName, setEditUserName] = useState("");
+  const [editUserRole, setEditUserRole] = useState("operator");
+  const [editUserStatus, setEditUserStatus] = useState<"pending" | "approved" | "blacklisted">("approved");
+  const [editUserReason, setEditUserReason] = useState("");
+  const [blEmail, setBlEmail] = useState("");
+  const [blName, setBlName] = useState("");
+  const [blReason, setBlReason] = useState("");
+
+  async function loadAdminData(queryText = userSearch) {
+    if (!isSuperAdmin) return;
+    setAdminLoading(true);
+    setAdminMessage("");
+    try {
+      const qs = queryText.trim() ? `?q=${encodeURIComponent(queryText.trim())}` : "";
+      const [usersRes, blRes] = await Promise.all([
+        fetch(`/api/admin/users${qs}`, { cache: "no-store" }),
+        fetch("/api/admin/blacklist", { cache: "no-store" }),
+      ]);
+      const usersData = await usersRes.json().catch(() => ({}));
+      const blData = await blRes.json().catch(() => ({}));
+      if (!usersRes.ok) {
+        setAdminMessage(usersData?.error || `Failed to load users (${usersRes.status})`);
+      } else {
+        setAdminUsers(Array.isArray(usersData?.items) ? usersData.items : []);
+      }
+      if (!blRes.ok) {
+        setAdminMessage(blData?.error || `Failed to load blacklist (${blRes.status})`);
+      } else {
+        setBlacklistItems(Array.isArray(blData?.items) ? blData.items : []);
+      }
+    } catch (err) {
+      setAdminMessage((err as Error).message || "Network error loading admin data");
+    } finally {
+      setAdminLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    if (!isSuperAdmin && activeNav === "users") {
+      setActiveNav("console");
+    }
+  }, [isSuperAdmin, activeNav]);
+
+  useEffect(() => {
+    if (isSuperAdmin && activeNav === "users") {
+      void loadAdminData(userSearch);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isSuperAdmin, activeNav]);
+
+  async function handleCreateUser(e: React.FormEvent) {
+    e.preventDefault();
+    if (!isSuperAdmin || !newUserEmail.trim()) return;
+    setAdminLoading(true);
+    setAdminMessage("");
+    try {
+      const res = await fetch("/api/admin/users", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email: newUserEmail.trim(),
+          name: newUserName.trim(),
+          role: newUserRole.trim() || "operator",
+          status: newUserStatus,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setAdminMessage(data?.error || `Create user failed (${res.status})`);
+      } else {
+        setNewUserEmail("");
+        setNewUserName("");
+        setAdminMessage(t.msgSavedUser);
+        await loadAdminData();
+      }
+    } finally {
+      setAdminLoading(false);
+    }
+  }
+
+  function startEditUser(u: AdminUserItem) {
+    setEditingUserId(u.id);
+    setEditUserName(u.name || "");
+    setEditUserRole(u.role || "operator");
+    setEditUserStatus(u.status || "approved");
+    setEditUserReason(u.blacklistedReason || "");
+  }
+
+  async function handleSaveUser(id: string) {
+    if (!isSuperAdmin) return;
+    setAdminLoading(true);
+    setAdminMessage("");
+    try {
+      const res = await fetch(`/api/admin/users?id=${encodeURIComponent(id)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: editUserName.trim(),
+          role: editUserRole.trim() || "operator",
+          status: editUserStatus,
+          blacklistedReason: editUserReason.trim(),
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setAdminMessage(data?.error || `Update user failed (${res.status})`);
+      } else {
+        setEditingUserId(null);
+        setAdminMessage(t.msgUpdatedUser);
+        await loadAdminData();
+      }
+    } finally {
+      setAdminLoading(false);
+    }
+  }
+
+  async function handleDeleteUser(id: string) {
+    if (!isSuperAdmin) return;
+    setAdminLoading(true);
+    setAdminMessage("");
+    try {
+      const res = await fetch(`/api/admin/users?id=${encodeURIComponent(id)}`, {
+        method: "DELETE",
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setAdminMessage(data?.error || `Delete user failed (${res.status})`);
+      } else {
+        setAdminMessage(t.msgDeletedUser);
+        await loadAdminData();
+      }
+    } finally {
+      setAdminLoading(false);
+    }
+  }
+
+  async function handleAddBlacklist(e: React.FormEvent) {
+    e.preventDefault();
+    if (!isSuperAdmin || !blEmail.trim()) return;
+    setAdminLoading(true);
+    setAdminMessage("");
+    try {
+      const res = await fetch("/api/admin/blacklist", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email: blEmail.trim(),
+          name: blName.trim(),
+          reason: blReason.trim(),
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setAdminMessage(data?.error || `Blacklist failed (${res.status})`);
+      } else {
+        setBlEmail("");
+        setBlName("");
+        setBlReason("");
+        setAdminMessage(t.msgAddedBlacklist);
+        await loadAdminData();
+      }
+    } finally {
+      setAdminLoading(false);
+    }
+  }
+
+  async function handleRemoveBlacklist(email: string) {
+    if (!isSuperAdmin) return;
+    setAdminLoading(true);
+    setAdminMessage("");
+    try {
+      const res = await fetch(`/api/admin/blacklist?email=${encodeURIComponent(email)}`, {
+        method: "DELETE",
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setAdminMessage(data?.error || `Remove blacklist failed (${res.status})`);
+      } else {
+        setAdminMessage(`${t.msgRemovedBlacklist} ${email}`);
+        await loadAdminData();
+      }
+    } finally {
+      setAdminLoading(false);
+    }
+  }
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [settingOpen, setSettingOpen] = useState(false);
+    const [themeMode, setThemeMode] = useState<"dark" | "light">(() => {
+    try {
+      const saved = window.localStorage.getItem("orchestrator_theme");
+      return saved === "light" ? "light" : "dark";
+    } catch {
+      return "dark";
+    }
+  });
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem("orchestrator_theme", themeMode);
+      const rootEl = document.documentElement;
+      rootEl.dataset.theme = themeMode;
+      window.dispatchEvent(new CustomEvent("orchestrator:theme-change", { detail: themeMode }));
+      if (themeMode === "dark") {
+        rootEl.classList.add("dark");
+      } else {
+        rootEl.classList.remove("dark");
+      }
+    } catch {}
+  }, [themeMode]);
+
+  const toggleThemeMode = () => {
+    setThemeMode((prev) => (prev === "dark" ? "light" : "dark"));
+  };
   const [checkingHealth, setCheckingHealth] = useState(false);
   const [responseBoxOpen, setResponseBoxOpen] = useState(false);
   const [virtualStep, setVirtualStep] = useState(0);
@@ -497,6 +766,7 @@ export function TerminalDashboard({
   }, [dispatch, initialUser, authError, forceLoginFirst]);
 
   const isLocked = forceLoginFirst ? !user : !user;
+  const isLight = themeMode === "light";
   const isHealthy = healthStatus === "HEALTHY";
   const numericLatency = Number.isFinite(Number(latencyMs)) ? Number(latencyMs) : 0;
 
@@ -730,7 +1000,9 @@ export function TerminalDashboard({
                     {user.email}
                   </span>
                 )}
-                {user && !isLocked && (
+                
+
+                  {user && !isLocked && (
                   <motion.button
                     type="button"
                     whileHover={{ scale: 1.02 }}
@@ -739,7 +1011,7 @@ export function TerminalDashboard({
                     className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-zinc-700/80 bg-zinc-900/90 px-3 py-1.5 font-mono text-xs text-zinc-200 transition hover:border-rose-500/40 hover:bg-rose-950/30 hover:text-rose-200"
                   >
                     <LogOut className="h-3.5 w-3.5" />
-                    <span>logout</span>
+                    <span>{t.logoutBtn}</span>
                   </motion.button>
                 )}
               </div>
@@ -752,46 +1024,143 @@ export function TerminalDashboard({
               <div className="sticky top-20 space-y-4 rounded-2xl border border-zinc-800/90 bg-zinc-900/65 p-3.5 backdrop-blur-md">
                 <div className="px-2 pt-1">
                   <p className="font-mono text-[10px] uppercase tracking-widest text-zinc-500">
-                    Workspace Navigation
+                    {t.workspaceNav}
                   </p>
                 </div>
 
                 <nav aria-label="Sidebar navigation" className="space-y-1.5">
                   {NAV_ITEMS.filter((item) => item.id !== "project-scan" || ["SUPER_ADMIN", "SUPERADMIN"].includes((getScanSessionMeta().role || "").trim().toUpperCase())).map((item) => {
-                    const Icon = item.icon;
+
+                    return (                    const Icon = item.icon;
                     const active = activeNav === item.id;
+                    if (item.id === "users") {
+                      return (
+                        <div key={item.id} className="space-y-1">
+                          <div
+                            className={`relative flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-left transition-colors ${
+                              active
+                                ? "border border-cyan-500/30 bg-cyan-500/12 text-cyan-200"
+                                : "text-zinc-400 hover:bg-zinc-800/60 hover:text-zinc-200"
+                            }`}
+                          >
+                            <button
+                              type="button"
+                              onClick={() => {
+                                selectNav("users");
+                                setAdminSubSection("all");
+                                setAdminDropdownOpen(true);
+                              }}
+                              className="flex min-w-0 flex-1 items-start gap-3 text-left"
+                            >
+                              <Icon
+                                className={`mt-0.5 h-4 w-4 shrink-0 ${
+                                  active ? "text-cyan-300" : "text-zinc-400"
+                                }`}
+                              />
+                              <div className="min-w-0 flex-1">
+                                <div className="font-mono text-xs font-semibold">{item.label}</div>
+                                <div className="truncate text-[11px] text-zinc-500">
+                                  {item.desc}
+                                </div>
+                              </div>
+                            </button>
+                            <button
+                              type="button"
+                              aria-label="Toggle Admin menu"
+                              onClick={() => setAdminDropdownOpen((prev: boolean) => !prev)}
+                              className="rounded-lg p-1 text-zinc-400 transition hover:bg-zinc-800 hover:text-zinc-100"
+                            >
+                              <ChevronDown
+                                className={`h-4 w-4 transition-transform ${
+                                  adminDropdownOpen ? "rotate-180" : ""
+                                }`}
+                              />
+                            </button>
+                          </div>
+
+                          <AnimatePresence initial={false}>
+                            {adminDropdownOpen && (
+                              <motion.div
+                                initial={{ opacity: 0, height: 0 }}
+                                animate={{ opacity: 1, height: "auto" }}
+                                exit={{ opacity: 0, height: 0 }}
+                                transition={{ duration: 0.18 }}
+                                className="ml-6 overflow-hidden border-l border-zinc-800 pl-2.5 font-mono text-xs"
+                              >
+                                <div className="space-y-1 py-0.5">
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      selectNav("users");
+                                      setAdminSubSection("users");
+                                    }}
+                                    className={`flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left transition ${
+                                      active && adminSubSection === "users"
+                                        ? "bg-cyan-500/15 font-semibold text-cyan-200"
+                                        : "text-zinc-400 hover:bg-zinc-800/60 hover:text-zinc-200"
+                                    }`}
+                                  >
+                                    <span>{t.usersSub}</span>
+                                    <span className="text-[10px] text-cyan-400/80">{t.usersBadge}</span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      selectNav("users");
+                                      setAdminSubSection("blacklist");
+                                    }}
+                                    className={`flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left transition ${
+                                      active && adminSubSection === "blacklist"
+                                        ? "bg-rose-500/15 font-semibold text-rose-200"
+                                        : "text-zinc-400 hover:bg-zinc-800/60 hover:text-zinc-200"
+                                    }`}
+                                  >
+                                    <span>{t.blacklistSub}</span>
+                                    <span className="text-[10px] text-rose-400/80">{t.blacklistBadge}</span>
+                                  </button>
+                                </div>
+                              </motion.div>
+                            )}
+                          </AnimatePresence>
+                        </div>
+                      );
+                    }
+
                     return (
                       <button
                         key={item.id}
                         type="button"
                         onClick={() => selectNav(item.id)}
                         className={`relative flex w-full items-start gap-3 rounded-xl px-3 py-2.5 text-left transition-colors ${
-                          active ? "text-white" : "text-zinc-400 hover:text-zinc-200"
+                          active
+                            ? "text-cyan-200"
+                            : "text-zinc-400 hover:bg-zinc-800/60 hover:text-zinc-200"
                         }`}
                       >
                         {active && (
                           <motion.span
-                            layoutId="desktopSidebarIndicator"
-                            transition={{ type: "spring", stiffness: 420, damping: 32 }}
-                            className="absolute inset-0 rounded-xl border border-cyan-500/35 bg-cyan-500/12"
+                            layoutId="sidebarActivePill"
+                            transition={{ type: "spring", stiffness: 380, damping: 32 }}
+                            className="absolute inset-0 rounded-xl border border-cyan-500/30 bg-cyan-500/12"
                           />
                         )}
-                        <span className="relative z-10 mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-zinc-800 bg-zinc-950/90">
-                          <Icon className="h-3.5 w-3.5 text-cyan-300" />
-                        </span>
-                        <span className="relative z-10 min-w-0">
-                          <span className="block font-mono text-xs font-semibold">
-                            {item.label}
-                          </span>
-                          <span className="block truncate text-[11px] text-zinc-400">
-                            {item.desc}
-                          </span>
-                        </span>
+                        <Icon
+                          className={`relative z-10 mt-0.5 h-4 w-4 shrink-0 ${
+                            active ? "text-cyan-300" : "text-zinc-400"
+                          }`}
+                        />
+                        <div className="relative z-10 min-w-0 flex-1">
+                          <div className="font-mono text-xs font-semibold">{item.label}</div>
+                          <div className="truncate text-[11px] text-zinc-500">{item.desc}</div>
+                        </div>
                       </button>
                     );
                   })}
 <button type="button" onClick={() => { if (typeof setActiveScanTab === 'function') setActiveScanTab('project-scan'); }} className="mt-1 flex w-full items-center gap-3 rounded-xl px-3.5 py-2.5 text-left font-mono text-xs text-amber-300 hover:bg-amber-500/10"><span>[SCAN]</span><span>Project Scan</span></button>
                 </nav>
+                <div className="mt-auto border-t border-zinc-800/90 pt-3">
+                  
+                </div>
 
                 <div className="rounded-xl border border-zinc-800/80 bg-zinc-950/75 p-3 font-mono text-[11px]">
                   <div className="flex items-center justify-between text-zinc-400">
@@ -811,7 +1180,7 @@ export function TerminalDashboard({
                 <section className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 xl:grid-cols-4">
                   <MagicSpotlightCard className="p-4">
                     <div className="flex items-center justify-between text-xs text-zinc-400">
-                      <span className="font-mono uppercase tracking-wider">Health</span>
+                      <span className="font-mono uppercase tracking-wider">{locale === "vi" ? "Sức khỏe" : "Health"}</span>
                       <ShieldCheck
                         className={`h-4 w-4 ${isHealthy ? "text-emerald-400" : "text-amber-400"}`}
                       />
@@ -823,43 +1192,43 @@ export function TerminalDashboard({
                     >
                       {healthStatus}
                     </div>
-                    <p className="mt-1 text-xs text-zinc-400">Stack &amp; queue status</p>
+                    <p className="mt-1 text-xs text-zinc-400">{locale === "vi" ? "Trạng thái stack & hàng đợi" : "Stack & queue status"}</p>
                   </MagicSpotlightCard>
 
                   <MagicSpotlightCard className="p-4">
                     <div className="flex items-center justify-between text-xs text-zinc-400">
-                      <span className="font-mono uppercase tracking-wider">Latency</span>
+                      <span className="font-mono uppercase tracking-wider">{locale === "vi" ? "Độ trễ" : "Latency"}</span>
                       <Activity className="h-4 w-4 text-cyan-400" />
                     </div>
                     <div className="mt-2 flex items-baseline gap-1 font-mono text-xl font-bold text-cyan-300">
                       <NumberTicker value={numericLatency} className="text-cyan-300" />
                       <span className="text-xs font-normal text-zinc-400">ms</span>
                     </div>
-                    <p className="mt-1 text-xs text-zinc-400">Last measured RTT</p>
+                    <p className="mt-1 text-xs text-zinc-400">{locale === "vi" ? "RTT đo gần nhất" : "Last measured RTT"}</p>
                   </MagicSpotlightCard>
 
                   <MagicSpotlightCard className="p-4">
                     <div className="flex items-center justify-between text-xs text-zinc-400">
-                      <span className="font-mono uppercase tracking-wider">Model</span>
+                      <span className="font-mono uppercase tracking-wider">{locale === "vi" ? "Mô hình" : "Model"}</span>
                       <Cpu className="h-4 w-4 text-violet-400" />
                     </div>
                     <div className="mt-2 truncate font-mono text-base font-semibold text-zinc-100">
                       {model || "default"}
                     </div>
-                    <p className="mt-1 text-xs text-zinc-400">Target LLM endpoint</p>
+                    <p className="mt-1 text-xs text-zinc-400">{locale === "vi" ? "Điểm cuối LLM mục tiêu" : "Target LLM endpoint"}</p>
                   </MagicSpotlightCard>
 
                   <MagicSpotlightCard className="p-4">
                     <div className="flex items-center justify-between text-xs text-zinc-400">
-                      <span className="font-mono uppercase tracking-wider">Logs</span>
+                      <span className="font-mono uppercase tracking-wider">{locale === "vi" ? "Nhật ký" : "Logs"}</span>
                       <Server className="h-4 w-4 text-emerald-400" />
                     </div>
                     <div className="mt-2 flex items-baseline gap-1.5 font-mono text-xl font-bold text-zinc-100">
                       <NumberTicker value={terminalLogs.length} className="text-zinc-100" />
-                      <span className="text-xs font-normal text-zinc-400">lines</span>
+                      <span className="text-xs font-normal text-zinc-400">{locale === "vi" ? "dòng" : "lines"}</span>
                     </div>
                     <p className="mt-1 text-xs text-zinc-400">
-                      {running ? "Running test..." : isStreamingText ? "Streaming..." : "Idle"}
+                      {running ? (locale === "vi" ? "Đang chạy kiểm thử..." : "Running test...") : isStreamingText ? (locale === "vi" ? "Đang truyền dữ liệu..." : "Streaming...") : (locale === "vi" ? "Nhàn rỗi" : "Idle")}
                     </p>
                   </MagicSpotlightCard>
                 </section>
@@ -911,7 +1280,7 @@ export function TerminalDashboard({
                             )}
                           </span>
                           <div className="flex items-center gap-2">
-                            <SmallCopyButton text={fullLlmOutput} title="Copy response" />
+                <SmallCopyButton text={fullLlmOutput} title="Copy response" />
                             <button
                               type="button"
                               onClick={resetResponsePanel}
@@ -945,7 +1314,7 @@ export function TerminalDashboard({
                         <input
                           value={model}
                           onChange={(e) => dispatch(setModel(e.target.value))}
-                          placeholder="model (e.g. fast-llm)"
+                          placeholder={locale === "vi" ? "mô hình (vd: fast-llm)" : "model (e.g. fast-llm)"}
                           className="min-h-10 w-full rounded-xl border border-zinc-700/90 bg-zinc-950/90 px-3 py-2 font-mono text-xs text-zinc-100 outline-none transition focus:border-cyan-400"
                         />
                       </div>
@@ -957,7 +1326,7 @@ export function TerminalDashboard({
                         <input
                           value={prompt}
                           onChange={(e) => dispatch(setPrompt(e.target.value))}
-                          placeholder="Enter prompt for /api/llm/test..."
+                          placeholder={locale === "vi" ? "Nhập prompt cho /api/llm/test..." : "Enter prompt for /api/llm/test..."}
                           className="min-h-10 w-full rounded-xl border border-zinc-700/90 bg-zinc-950/90 px-3.5 py-2 font-mono text-xs text-zinc-100 outline-none transition focus:border-cyan-400"
                         />
                       </div>
@@ -1100,7 +1469,451 @@ export function TerminalDashboard({
                   </motion.div>
                 )}
               </AnimatePresence>
-            </main>
+            {activeNav === "users" && isSuperAdmin && (
+                  <motion.div
+                    key="users"
+                    initial={{ opacity: 0, y: 12, scale: 0.99 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    exit={{ opacity: 0, y: -8, scale: 0.99 }}
+                    transition={{ type: "spring", stiffness: 320, damping: 28 }}
+                    className="space-y-5"
+                  >
+                    <MagicSpotlightCard className="p-5">
+                      <div className="flex flex-wrap items-center justify-between gap-4">
+                        <div className="space-y-1">
+                          <div className="inline-flex items-center gap-2 rounded-full border border-cyan-500/30 bg-cyan-500/10 px-2.5 py-0.5 font-mono text-[10px] uppercase tracking-wider text-cyan-300">
+                            <ShieldAlert className="h-3 w-3" />
+                            <span>{t.superAdminBadge}</span>
+                          </div>
+                          <h2 className="font-mono text-base font-semibold tracking-tight text-zinc-100">
+                            {t.identityTitle}
+                          </h2>
+                          <p className="text-xs text-zinc-400">{t.identityDesc}</p>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2">
+                          <div className="relative inline-flex items-center rounded-xl border border-zinc-800 bg-zinc-950/90 p-1 font-mono text-xs">
+                            {(
+                              [
+                                { id: "all", label: t.allTab },
+                                { id: "users", label: t.usersTab },
+                                { id: "blacklist", label: t.blacklistTab },
+                              ] as const
+                            ).map((tab) => {
+                              const selected = adminSubSection === tab.id;
+                              return (
+                                <button
+                                  key={tab.id}
+                                  type="button"
+                                  onClick={() => setAdminSubSection(tab.id)}
+                                  className={`relative rounded-lg px-3 py-1.5 transition-colors ${
+                                    selected ? "text-cyan-200" : "text-zinc-400 hover:text-zinc-200"
+                                  }`}
+                                >
+                                  {selected && (
+                                    <motion.span
+                                      layoutId="adminSubTabPill"
+                                      transition={{ type: "spring", stiffness: 380, damping: 32 }}
+                                      className="absolute inset-0 rounded-lg border border-cyan-500/30 bg-cyan-500/15"
+                                    />
+                                  )}
+                                  <span className="relative z-10">{tab.label}</span>
+                                </button>
+                              );
+                            })}
+                          </div>
+
+                          <motion.button
+                            type="button"
+                            whileHover={{ scale: 1.02 }}
+                            whileTap={{ scale: 0.97 }}
+                            onClick={() => void loadAdminData(userSearch)}
+                            disabled={adminLoading}
+                            className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-cyan-400 px-3.5 font-mono text-xs font-semibold text-zinc-950 shadow-[0_0_24px_rgba(34,211,238,0.22)] transition hover:bg-cyan-300 disabled:opacity-50"
+                          >
+                            <RefreshCw className={`h-3.5 w-3.5 ${adminLoading ? "animate-spin" : ""}`} />
+                            <span>{adminLoading ? t.syncing : t.refresh}</span>
+                          </motion.button>
+                        </div>
+                      </div>
+
+                      <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
+                        <div className="rounded-xl border border-zinc-800/90 bg-zinc-950/70 px-3.5 py-2.5">
+                          <div className="font-mono text-[10px] uppercase tracking-wider text-zinc-500">
+                            {t.totalAccounts}
+                          </div>
+                          <div className="mt-1 font-mono text-lg font-semibold text-zinc-100">
+                            {adminUsers.length}
+                          </div>
+                        </div>
+                        <div className="rounded-xl border border-zinc-800/90 bg-zinc-950/70 px-3.5 py-2.5">
+                          <div className="font-mono text-[10px] uppercase tracking-wider text-zinc-500">
+                            {t.approvedOperators}
+                          </div>
+                          <div className="mt-1 font-mono text-lg font-semibold text-emerald-400">
+                            {adminUsers.filter((u) => u.status === "approved").length}
+                          </div>
+                        </div>
+                        <div className="rounded-xl border border-zinc-800/90 bg-zinc-950/70 px-3.5 py-2.5">
+                          <div className="font-mono text-[10px] uppercase tracking-wider text-zinc-500">
+                            {t.blacklistedEmails}
+                          </div>
+                          <div className="mt-1 font-mono text-lg font-semibold text-rose-400">
+                            {blacklistItems.length}
+                          </div>
+                        </div>
+                      </div>
+
+                      <AnimatePresence>
+                        {adminMessage && (
+                          <motion.div
+                            initial={{ opacity: 0, y: -4 }}
+                            animate={{ opacity: 1, y: 0 }}
+                            exit={{ opacity: 0, y: -4 }}
+                            className="mt-4 rounded-xl border border-cyan-500/30 bg-cyan-500/10 px-3.5 py-2.5 font-mono text-xs text-cyan-200"
+                          >
+                            {adminMessage}
+                          </motion.div>
+                        )}
+                      </AnimatePresence>
+                    </MagicSpotlightCard>
+
+                    {(adminSubSection === "all" || adminSubSection === "users") && (
+                      <motion.div
+                        initial={{ opacity: 0, y: 10 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        transition={{ duration: 0.2 }}
+                      >
+                        <MagicSpotlightCard className="p-5 space-y-4">
+                          <div className="flex flex-wrap items-center justify-between gap-3">
+                            <div>
+                              <h3 className="font-mono text-sm font-semibold text-zinc-100">
+                                {t.usersCrudTitle}
+                              </h3>
+                              <p className="mt-0.5 text-xs text-zinc-400">{t.usersCrudDesc}</p>
+                            </div>
+                            <input
+                              type="text"
+                              value={userSearch}
+                              onChange={(e) => setUserSearch(e.target.value)}
+                              onKeyDown={(e) => {
+                                if (e.key === "Enter") {
+                                  e.preventDefault();
+                                  void loadAdminData(userSearch);
+                                }
+                              }}
+                              placeholder={t.searchUserPlaceholder}
+                              className="h-9 w-full rounded-xl border border-zinc-800 bg-zinc-950/90 px-3.5 font-mono text-xs text-zinc-100 placeholder:text-zinc-600 focus:border-cyan-500/50 focus:outline-none sm:w-64"
+                            />
+                          </div>
+
+                          <form
+                            onSubmit={handleCreateUser}
+                            className="grid grid-cols-1 gap-2.5 rounded-xl border border-zinc-800/80 bg-zinc-950/60 p-3 sm:grid-cols-12"
+                          >
+                            <input
+                              type="email"
+                              required
+                              value={newUserEmail}
+                              onChange={(e) => setNewUserEmail(e.target.value)}
+                              placeholder={t.newEmailPlaceholder}
+                              className="h-9 rounded-lg border border-zinc-800 bg-zinc-900/90 px-3 font-mono text-xs text-zinc-100 placeholder:text-zinc-600 focus:border-cyan-500/50 focus:outline-none sm:col-span-4"
+                            />
+                            <input
+                              type="text"
+                              value={newUserName}
+                              onChange={(e) => setNewUserName(e.target.value)}
+                              placeholder={t.newNamePlaceholder}
+                              className="h-9 rounded-lg border border-zinc-800 bg-zinc-900/90 px-3 font-mono text-xs text-zinc-100 placeholder:text-zinc-600 focus:border-cyan-500/50 focus:outline-none sm:col-span-3"
+                            />
+                            <select
+                              value={newUserStatus}
+                              onChange={(e) =>
+                                setNewUserStatus(e.target.value as "pending" | "approved" | "blacklisted")
+                              }
+                              className="h-9 rounded-lg border border-zinc-800 bg-zinc-900/90 px-2.5 font-mono text-xs text-zinc-100 focus:border-cyan-500/50 focus:outline-none sm:col-span-2"
+                            >
+                              <option value="approved">approved</option>
+                              <option value="pending">pending</option>
+                              <option value="blacklisted">blacklisted</option>
+                            </select>
+                            <div className="flex gap-2 sm:col-span-3">
+                              <select
+                                value={newUserRole}
+                                onChange={(e) => setNewUserRole(e.target.value)}
+                                className="h-9 w-full rounded-lg border border-zinc-800 bg-zinc-900/90 px-2.5 font-mono text-xs text-zinc-100 focus:border-cyan-500/50 focus:outline-none"
+                              >
+                                <option value="operator">operator</option>
+                                <option value="super_admin">super_admin</option>
+                              </select>
+                              <motion.button
+                                type="submit"
+                                whileHover={{ scale: 1.02 }}
+                                whileTap={{ scale: 0.97 }}
+                                disabled={adminLoading}
+                                className="h-9 shrink-0 rounded-lg bg-emerald-400 px-3.5 font-mono text-xs font-semibold text-zinc-950 transition hover:bg-emerald-300 disabled:opacity-50"
+                              >
+                                {t.addBtn}
+                              </motion.button>
+                            </div>
+                          </form>
+
+                          <div className="overflow-x-auto rounded-xl border border-zinc-800/90 bg-zinc-950/50">
+                            <table className="w-full text-left font-mono text-xs">
+                              <thead className="border-b border-zinc-800/90 bg-zinc-950/90 text-[11px] uppercase tracking-wider text-zinc-500">
+                                <tr>
+                                  <th className="px-3.5 py-3">{t.colAccount}</th>
+                                  <th className="px-3.5 py-3">{t.colName}</th>
+                                  <th className="px-3.5 py-3">{t.colRole}</th>
+                                  <th className="px-3.5 py-3">{t.colStatus}</th>
+                                  <th className="px-3.5 py-3 text-right">{t.colActions}</th>
+                                </tr>
+                              </thead>
+                              <tbody className="divide-y divide-zinc-800/70">
+                                {adminUsers.map((u) => {
+                                  const isEditing = editingUserId === u.id;
+                                  return (
+                                    <tr key={u.id} className="transition-colors hover:bg-zinc-900/50">
+                                      <td className="px-3.5 py-3 text-zinc-100">
+                                        <div className="flex items-center gap-2">
+                                          <span className="truncate">{u.email}</span>
+                                          <SmallCopyButton text={u.email} title="Copy email" />
+                                        </div>
+                                      </td>
+                                      <td className="px-3.5 py-3 text-zinc-300">
+                                        {isEditing ? (
+                                          <input
+                                            type="text"
+                                            value={editUserName}
+                                            onChange={(e) => setEditUserName(e.target.value)}
+                                            className="h-8 w-full rounded-lg border border-zinc-700 bg-zinc-900 px-2.5 text-xs text-zinc-100 focus:border-cyan-500/50 focus:outline-none"
+                                          />
+                                        ) : (
+                                          u.name || "-"
+                                        )}
+                                      </td>
+                                      <td className="px-3.5 py-3">
+                                        {isEditing ? (
+                                          <select
+                                            value={editUserRole}
+                                            onChange={(e) => setEditUserRole(e.target.value)}
+                                            className="h-8 rounded-lg border border-zinc-700 bg-zinc-900 px-2.5 text-xs text-zinc-100 focus:border-cyan-500/50 focus:outline-none"
+                                          >
+                                            <option value="operator">operator</option>
+                                            <option value="super_admin">super_admin</option>
+                                            {editUserRole !== "operator" && editUserRole !== "super_admin" && (
+                                              <option value={editUserRole}>{editUserRole}</option>
+                                            )}
+                                          </select>
+                                        ) : (
+                                          <span className="inline-flex items-center rounded-md border border-cyan-500/25 bg-cyan-500/10 px-2 py-0.5 text-[11px] text-cyan-300">
+                                            {u.role}
+                                          </span>
+                                        )}
+                                      </td>
+                                      <td className="px-3.5 py-3">
+                                        {isEditing ? (
+                                          <div className="flex flex-col gap-1.5">
+                                            <select
+                                              value={editUserStatus}
+                                              onChange={(e) =>
+                                                setEditUserStatus(
+                                                  e.target.value as "pending" | "approved" | "blacklisted"
+                                                )
+                                              }
+                                              className="h-8 rounded-lg border border-zinc-700 bg-zinc-900 px-2 text-xs text-zinc-100 focus:border-cyan-500/50 focus:outline-none"
+                                            >
+                                              <option value="approved">approved</option>
+                                              <option value="pending">pending</option>
+                                              <option value="blacklisted">blacklisted</option>
+                                            </select>
+                                            {editUserStatus === "blacklisted" && (
+                                              <input
+                                                type="text"
+                                                value={editUserReason}
+                                                onChange={(e) => setEditUserReason(e.target.value)}
+                                                placeholder={t.blockReasonPlaceholder}
+                                                className="h-8 rounded-lg border border-zinc-700 bg-zinc-900 px-2.5 text-xs text-zinc-100 focus:border-rose-500/50 focus:outline-none"
+                                              />
+                                            )}
+                                          </div>
+                                        ) : (
+                                          <span
+                                            className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] ${
+                                              u.status === "approved"
+                                                ? "border border-emerald-500/30 bg-emerald-500/10 text-emerald-300"
+                                                : u.status === "blacklisted"
+                                                ? "border border-rose-500/30 bg-rose-500/10 text-rose-300"
+                                                : "border border-amber-500/30 bg-amber-500/10 text-amber-300"
+                                            }`}
+                                          >
+                                            {u.status}
+                                          </span>
+                                        )}
+                                      </td>
+                                      <td className="px-3.5 py-3 text-right">
+                                        <div className="inline-flex items-center gap-1.5">
+                                          {isEditing ? (
+                                            <>
+                                              <button
+                                                type="button"
+                                                onClick={() => void handleSaveUser(u.id)}
+                                                className="rounded-lg border border-emerald-500/40 bg-emerald-500/15 px-2.5 py-1 text-emerald-300 transition hover:bg-emerald-500/25"
+                                              >
+                                                {t.saveBtn}
+                                              </button>
+                                              <button
+                                                type="button"
+                                                onClick={() => setEditingUserId(null)}
+                                                className="rounded-lg border border-zinc-700 bg-zinc-900 px-2.5 py-1 text-zinc-300 transition hover:bg-zinc-800"
+                                              >
+                                                {t.cancelBtn}
+                                              </button>
+                                            </>
+                                          ) : (
+                                            <>
+                                              <button
+                                                type="button"
+                                                onClick={() => startEditUser(u)}
+                                                className="rounded-lg border border-cyan-500/30 bg-cyan-500/10 px-2.5 py-1 text-cyan-300 transition hover:bg-cyan-500/20"
+                                              >
+                                                {t.editBtn}
+                                              </button>
+                                              <button
+                                                type="button"
+                                                onClick={() => void handleDeleteUser(u.id)}
+                                                className="rounded-lg border border-rose-500/30 bg-rose-500/10 px-2.5 py-1 text-rose-300 transition hover:bg-rose-500/20"
+                                              >
+                                                {t.deleteBtn}
+                                              </button>
+                                            </>
+                                          )}
+                                        </div>
+                                      </td>
+                                    </tr>
+                                  );
+                                })}
+                                {adminUsers.length === 0 && (
+                                  <tr>
+                                    <td colSpan={5} className="px-3.5 py-8 text-center text-zinc-500">
+                                      {t.noUsersFound}
+                                    </td>
+                                  </tr>
+                                )}
+                              </tbody>
+                            </table>
+                          </div>
+                        </MagicSpotlightCard>
+                      </motion.div>
+                    )}
+
+                    {(adminSubSection === "all" || adminSubSection === "blacklist") && (
+                      <motion.div
+                        initial={{ opacity: 0, y: 10 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        transition={{ duration: 0.2, delay: 0.04 }}
+                      >
+                        <MagicSpotlightCard className="p-5 space-y-4">
+                          <div>
+                            <h3 className="font-mono text-sm font-semibold text-zinc-100">
+                              {t.blacklistTitle}
+                            </h3>
+                            <p className="mt-0.5 text-xs text-zinc-400">{t.blacklistDesc}</p>
+                          </div>
+
+                          <form
+                            onSubmit={handleAddBlacklist}
+                            className="grid grid-cols-1 gap-2.5 rounded-xl border border-zinc-800/80 bg-zinc-950/60 p-3 sm:grid-cols-12"
+                          >
+                            <input
+                              type="email"
+                              required
+                              value={blEmail}
+                              onChange={(e) => setBlEmail(e.target.value)}
+                              placeholder={t.blockEmailPlaceholder}
+                              className="h-9 rounded-lg border border-zinc-800 bg-zinc-900/90 px-3 font-mono text-xs text-zinc-100 placeholder:text-zinc-600 focus:border-rose-500/50 focus:outline-none sm:col-span-4"
+                            />
+                            <input
+                              type="text"
+                              value={blName}
+                              onChange={(e) => setBlName(e.target.value)}
+                              placeholder={t.blockNamePlaceholder}
+                              className="h-9 rounded-lg border border-zinc-800 bg-zinc-900/90 px-3 font-mono text-xs text-zinc-100 placeholder:text-zinc-600 focus:border-rose-500/50 focus:outline-none sm:col-span-3"
+                            />
+                            <input
+                              type="text"
+                              value={blReason}
+                              onChange={(e) => setBlReason(e.target.value)}
+                              placeholder={t.blockReasonPlaceholder}
+                              className="h-9 rounded-lg border border-zinc-800 bg-zinc-900/90 px-3 font-mono text-xs text-zinc-100 placeholder:text-zinc-600 focus:border-rose-500/50 focus:outline-none sm:col-span-3"
+                            />
+                            <motion.button
+                              type="submit"
+                              whileHover={{ scale: 1.02 }}
+                              whileTap={{ scale: 0.97 }}
+                              disabled={adminLoading}
+                              className="h-9 rounded-lg bg-rose-500 px-3.5 font-mono text-xs font-semibold text-white shadow-[0_0_20px_rgba(244,63,94,0.2)] transition hover:bg-rose-400 disabled:opacity-50 sm:col-span-2"
+                            >
+                              {t.blockEmailBtn}
+                            </motion.button>
+                          </form>
+
+                          <div className="overflow-x-auto rounded-xl border border-zinc-800/90 bg-zinc-950/50">
+                            <table className="w-full text-left font-mono text-xs">
+                              <thead className="border-b border-zinc-800/90 bg-zinc-950/90 text-[11px] uppercase tracking-wider text-zinc-500">
+                                <tr>
+                                  <th className="px-3.5 py-3">{t.colBlockedEmail}</th>
+                                  <th className="px-3.5 py-3">{t.colReason}</th>
+                                  <th className="px-3.5 py-3 text-right">{t.colAction}</th>
+                                </tr>
+                              </thead>
+                              <tbody className="divide-y divide-zinc-800/70">
+                                {blacklistItems.map((item) => (
+                                  <tr key={item.id} className="transition-colors hover:bg-zinc-900/50">
+                                    <td className="px-3.5 py-3 text-rose-300">
+                                      <div className="flex items-center gap-2">
+                                        <span className="truncate">{item.email}</span>
+                                        <SmallCopyButton text={item.email} title="Copy email" />
+                                      </div>
+                                    </td>
+                                    <td className="px-3.5 py-3 text-zinc-300">
+                                      <div className="flex items-center justify-between gap-2">
+                                        <span className="truncate">{item.blacklistedReason || "-"}</span>
+                                        {item.blacklistedReason && (
+                                          <SmallCopyButton
+                                            text={item.blacklistedReason}
+                                            title="Copy reason"
+                                          />
+                                        )}
+                                      </div>
+                                    </td>
+                                    <td className="px-3.5 py-3 text-right">
+                                      <button
+                                        type="button"
+                                        onClick={() => void handleRemoveBlacklist(item.email)}
+                                        className="rounded-lg border border-emerald-500/35 bg-emerald-500/12 px-2.5 py-1 text-emerald-300 transition hover:bg-emerald-500/22"
+                                      >
+                                        {t.unblacklistBtn}
+                                      </button>
+                                    </td>
+                                  </tr>
+                                ))}
+                                {blacklistItems.length === 0 && (
+                                  <tr>
+                                    <td colSpan={3} className="px-3.5 py-8 text-center text-zinc-500">
+                                      {t.noBlacklistItems}
+                                    </td>
+                                  </tr>
+                                )}
+                              </tbody>
+                            </table>
+                          </div>
+                        </MagicSpotlightCard>
+                      </motion.div>
+                    )}
+                  </motion.div>
+                )}
+              </main>
           </div>
         </motion.div>
 
@@ -1111,7 +1924,7 @@ export function TerminalDashboard({
           className="fixed inset-x-0 bottom-0 z-40 border-t border-zinc-800/90 bg-zinc-950/95 backdrop-blur-md lg:hidden"
         >
           <div className="mx-auto flex h-16 max-w-2xl items-center justify-around px-2">
-            {NAV_ITEMS.map((item) => {
+            {visibleNavItems.map((item) => {
               const Icon = item.icon;
               const active = activeNav === item.id;
               return (
@@ -1143,7 +1956,7 @@ export function TerminalDashboard({
               className="flex min-h-11 flex-1 flex-col items-center justify-center gap-1 rounded-xl font-mono text-[11px] text-zinc-200 transition hover:bg-zinc-900"
             >
               {drawerOpen ? <X className="h-4 w-4 text-cyan-300" /> : <Menu className="h-4 w-4" />}
-              <span>Menu</span>
+              <span>{locale === "vi" ? "Menu" : "Menu"}</span>
             </button>
           </div>
         </nav>
@@ -1182,7 +1995,7 @@ export function TerminalDashboard({
                   </div>
 
                   <div className="mt-4 space-y-1.5">
-                    {NAV_ITEMS.map((item) => {
+                    {visibleNavItems.map((item) => {
                       const Icon = item.icon;
                       const active = activeNav === item.id;
                       return (
@@ -1202,16 +2015,62 @@ export function TerminalDashboard({
                       );
                     })}
                   </div>
-                </div>
+                
+                    <div className="mt-4 rounded-xl border border-zinc-800/90 bg-zinc-900/60">
+                      <button
+                        type="button"
+                        aria-expanded={settingOpen}
+                        onClick={() => setSettingOpen((prev) => !prev)}
+                        className="flex min-h-11 w-full items-center justify-between px-3.5 py-2.5 text-left font-mono text-xs font-medium text-zinc-200 transition hover:bg-zinc-900 rounded-xl"
+                      >
+                        <span className="inline-flex items-center gap-2.5">
+                          <Languages className="h-4 w-4 text-cyan-400" />
+                          <span>{locale === "vi" ? "Cài đặt" : "Setting"}</span>
+                        </span>
+                        <ChevronDown
+                          className={`h-4 w-4 text-zinc-400 transition-transform ${settingOpen ? "rotate-180" : ""}`}
+                        />
+                      </button>
 
-                {user && !isLocked && (
+                      <AnimatePresence initial={false}>
+                        {settingOpen && (
+                          <motion.div
+                            initial={{ opacity: 0, height: 0 }}
+                            animate={{ opacity: 1, height: "auto" }}
+                            exit={{ opacity: 0, height: 0 }}
+                            transition={{ duration: 0.18 }}
+                            className="overflow-hidden border-t border-zinc-800/80 px-3 py-2.5"
+                          >
+                            <LanguageSwitcher className="w-full" />
+                            <button
+                              type="button"
+                              data-testid="theme-mode-switcher"
+                              data-theme-mode={themeMode}
+                              onClick={toggleThemeMode}
+                              className="mt-2.5 flex min-h-10 w-full items-center justify-between rounded-xl border border-zinc-700/80 bg-zinc-950/90 px-3 py-2 font-mono text-xs font-semibold text-zinc-200 transition hover:border-cyan-400/50 hover:bg-zinc-900"
+                            >
+                              <span>
+                                {locale === "vi" ? "Giao diện" : "Theme"}:{" "}
+                                {themeMode === "dark" ? "Dark" : "Light"}
+                              </span>
+                              <span className="text-[11px] text-cyan-300">
+                                {themeMode === "dark" ? "Dark → Light" : "Light → Dark"}
+                              </span>
+                            </button>
+                          </motion.div>
+                        )}
+                      </AnimatePresence>
+                    </div>
+                  </div>
+
+                  {user && !isLocked && (
                   <button
                     type="button"
                     onClick={handleLogout}
                     className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-rose-500/35 bg-rose-950/30 px-4 py-2 font-mono text-xs text-rose-200 hover:bg-rose-950/50"
                   >
                     <LogOut className="h-4 w-4" />
-                    <span>Sign out ({user.email})</span>
+                    <span>{locale === "vi" ? "Đăng xuất" : "Sign out"} ({user.email})</span>
                   </button>
                 )}
               </motion.aside>
@@ -1221,6 +2080,44 @@ export function TerminalDashboard({
 
         {/* Locked Auth Overlay */}
         <AnimatePresence>
+          {isLight && (
+            <style data-orchestrator-light-theme="">{`
+              [data-theme="light"] .bg-zinc-950,
+              [data-theme="light"] .bg-zinc-950\/95,
+              [data-theme="light"] .bg-zinc-950\/90,
+              [data-theme="light"] .bg-zinc-950\/75 {
+                background-color: #ffffff !important;
+              }
+              [data-theme="light"] .bg-zinc-900,
+              [data-theme="light"] .bg-zinc-900\/80,
+              [data-theme="light"] .bg-zinc-900\/70,
+              [data-theme="light"] .bg-zinc-900\/60 {
+                background-color: #f4f4f5 !important;
+              }
+              [data-theme="light"] .border-zinc-800,
+              [data-theme="light"] .border-zinc-800\/90,
+              [data-theme="light"] .border-zinc-800\/80,
+              [data-theme="light"] .border-zinc-700\/90,
+              [data-theme="light"] .border-zinc-700\/80 {
+                border-color: #d4d4d8 !important;
+              }
+              [data-theme="light"] .text-zinc-100,
+              [data-theme="light"] .text-zinc-200,
+              [data-theme="light"] .text-white {
+                color: #18181b !important;
+              }
+              [data-theme="light"] .text-zinc-300,
+              [data-theme="light"] .text-zinc-400 {
+                color: #3f3f46 !important;
+              }
+              [data-theme="light"] input,
+              [data-theme="light"] textarea,
+              [data-theme="light"] select {
+                color: #18181b !important;
+              }
+            `}</style>
+          )}
+
           {isLocked && (
             <motion.div
               initial={{ opacity: 0 }}

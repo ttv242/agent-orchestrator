@@ -631,4 +631,216 @@ export class AuthService {
       lastLoginAt: user.lastLoginAt,
     };
   }
+
+  async verifySuperAdminActor(actorEmail?: string): Promise<boolean> {
+    const normalized = String(actorEmail || "").trim().toLowerCase();
+    if (!normalized) return false;
+    if (this.superAdminEmail && normalized === this.superAdminEmail) {
+      return true;
+    }
+    const found = await this.userModel.findOne({ email: normalized }).lean();
+    return Boolean(found && found.role === "super_admin" && found.status !== "blacklisted");
+  }
+
+  async listUsers(filters?: { q?: string; status?: string }) {
+    const query: Record<string, unknown> = {};
+    const q = String(filters?.q || "").trim().toLowerCase();
+    const status = String(filters?.status || "").trim();
+    if (status && ["pending", "approved", "blacklisted"].includes(status)) {
+      query.status = status;
+    }
+    if (q) {
+      query.$or = [
+        { email: { $regex: q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), $options: "i" } },
+        { name: { $regex: q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), $options: "i" } },
+        { role: { $regex: q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), $options: "i" } },
+      ];
+    }
+    const users = await this.userModel.find(query).sort({ updatedAt: -1 }).lean();
+    return users.map((u) => ({
+      id: String(u._id),
+      googleId: u.googleId || "",
+      email: u.email,
+      name: u.name,
+      picture: u.picture || "",
+      role: u.role || "operator",
+      status: u.status,
+      approvedAt: u.approvedAt || null,
+      blacklistedAt: u.blacklistedAt || null,
+      blacklistedReason: u.blacklistedReason || "",
+      lastLoginAt: u.lastLoginAt || null,
+    }));
+  }
+
+  async adminCreateUser(input: {
+    email?: string;
+    name?: string;
+    role?: string;
+    status?: UserApprovalStatus;
+    blacklistedReason?: string;
+  }) {
+    const email = String(input.email || "").trim().toLowerCase();
+    if (!email) throw new BadRequestException("Email is required");
+
+    const name = String(input.name || "").trim() || email.split("@")[0];
+    const role = String(input.role || "operator").trim() || "operator";
+    const status: UserApprovalStatus =
+      input.status && ["pending", "approved", "blacklisted"].includes(input.status)
+        ? input.status
+        : "approved";
+    const now = new Date();
+    const isBlacklisted = status === "blacklisted";
+
+    const existing = await this.userModel.findOne({ email });
+    if (existing) {
+      existing.name = name;
+      existing.role = role;
+      existing.status = status;
+      existing.approvedAt = status === "approved" ? existing.approvedAt || now : null;
+      existing.blacklistedAt = isBlacklisted ? now : null;
+      existing.blacklistedReason = isBlacklisted
+        ? String(input.blacklistedReason || "Added to blacklist by Super Admin").trim()
+        : "";
+      await existing.save();
+      return this.toUserDto(existing);
+    }
+
+    const created = await this.userModel.create({
+      googleId: "manual:" + crypto.randomBytes(12).toString("hex"),
+      email,
+      name,
+      picture: "",
+      role,
+      status,
+      approvedAt: status === "approved" ? now : null,
+      blacklistedAt: isBlacklisted ? now : null,
+      blacklistedReason: isBlacklisted
+        ? String(input.blacklistedReason || "Added to blacklist by Super Admin").trim()
+        : "",
+      lastLoginAt: now,
+    });
+
+    return this.toUserDto(created);
+  }
+
+  async adminUpdateUser(
+    id: string,
+    input: {
+      name?: string;
+      role?: string;
+      status?: UserApprovalStatus;
+      blacklistedReason?: string;
+    },
+  ) {
+    const user = await this.userModel.findById(id);
+    if (!user) {
+      throw new BadRequestException("User not found");
+    }
+
+    if (typeof input.name === "string" && input.name.trim()) {
+      user.name = input.name.trim();
+    }
+    if (typeof input.role === "string" && input.role.trim()) {
+      user.role = input.role.trim();
+    }
+    if (input.status && ["pending", "approved", "blacklisted"].includes(input.status)) {
+      user.status = input.status;
+      const now = new Date();
+      if (input.status === "approved") {
+        user.approvedAt = user.approvedAt || now;
+        user.blacklistedAt = null;
+        user.blacklistedReason = "";
+      } else if (input.status === "blacklisted") {
+        user.blacklistedAt = user.blacklistedAt || now;
+        user.blacklistedReason =
+          String(input.blacklistedReason || user.blacklistedReason || "").trim() ||
+          "Blacklisted by Super Admin";
+      } else {
+        user.blacklistedAt = null;
+        user.blacklistedReason = "";
+      }
+    } else if (typeof input.blacklistedReason === "string") {
+      user.blacklistedReason = input.blacklistedReason.trim();
+    }
+
+    await user.save();
+    return this.toUserDto(user);
+  }
+
+  async adminDeleteUser(id: string) {
+    const deleted = await this.userModel.findByIdAndDelete(id);
+    if (!deleted) {
+      throw new BadRequestException("User not found");
+    }
+    return { ok: true, deletedId: id, email: deleted.email };
+  }
+
+  async addToBlacklist(input: { email?: string; name?: string; reason?: string }) {
+    const email = String(input.email || "").trim().toLowerCase();
+    if (!email) {
+      throw new BadRequestException("Email is required");
+    }
+    if (this.superAdminEmail && email === this.superAdminEmail) {
+      throw new BadRequestException("Cannot blacklist Super Admin");
+    }
+
+    const now = new Date();
+    const reason = String(input.reason || "").trim() || "Blacklisted by Super Admin";
+    const name = String(input.name || "").trim() || email.split("@")[0];
+
+    const user = await this.userModel.findOneAndUpdate(
+      { email },
+      {
+        $set: {
+          name,
+          status: "blacklisted",
+          blacklistedAt: now,
+          blacklistedReason: reason,
+        },
+        $setOnInsert: {
+          googleId: "blacklist:" + crypto.randomBytes(12).toString("hex"),
+          email,
+          picture: "",
+          role: "operator",
+          approvedAt: null,
+          lastLoginAt: now,
+        },
+      },
+      { upsert: true, new: true },
+    );
+
+    return {
+      id: String(user._id),
+      email: user.email,
+      name: user.name,
+      status: user.status,
+      blacklistedAt: user.blacklistedAt,
+      blacklistedReason: user.blacklistedReason,
+    };
+  }
+
+  async updateBlacklistReason(emailInput: string, reasonInput: string) {
+    const email = String(emailInput || "").trim().toLowerCase();
+    if (!email) {
+      throw new BadRequestException("Email is required");
+    }
+    const reason = String(reasonInput || "").trim() || "Blacklisted by Super Admin";
+    const user = await this.userModel.findOneAndUpdate(
+      { email },
+      { $set: { status: "blacklisted", blacklistedReason: reason } },
+      { new: true },
+    );
+    if (!user) {
+      throw new BadRequestException("User not found");
+    }
+    return {
+      id: String(user._id),
+      email: user.email,
+      name: user.name,
+      status: user.status,
+      blacklistedAt: user.blacklistedAt,
+      blacklistedReason: user.blacklistedReason,
+    };
+  }
+
 }

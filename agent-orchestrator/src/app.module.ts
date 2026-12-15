@@ -6,6 +6,7 @@ import { MongooseModule } from '@nestjs/mongoose';
 import * as Joi from 'joi';
 import { AppController } from './app.controller';
 import { AuthController } from './auth/auth.controller';
+import { AdminController } from './auth/admin.controller';
 import { AuthService } from './auth/auth.service';
 import { User, UserSchema } from './auth/user.schema';
 import { retryWithBackoff } from './common/retry.util';
@@ -64,7 +65,7 @@ const nonPlaceholderSecret = Joi.string()
     ]),
     InfraModule,
   ],
-  controllers: [AppController, AuthController, ProjectScanController],
+  controllers: [AppController, AuthController, ProjectScanController, AdminController],
   providers: [LlmService, AuthService, ProjectScanService],
 })
 export class AppModule {}

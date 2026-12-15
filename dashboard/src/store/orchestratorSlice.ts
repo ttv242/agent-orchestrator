@@ -3,6 +3,7 @@ import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
 export interface UserInfo {
   email: string;
   name?: string;
+  role?: string;
 }
 
 export interface TerminalLogEntry {

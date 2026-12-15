@@ -1,6 +1,9 @@
+import React from "react";
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import { StoreProvider } from "@/store/StoreProvider";
+import { I18nProvider } from "@/components/i18n-provider";
+import { DEFAULT_LOCALE } from "@/i18n/config";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -14,8 +17,8 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Agent Orchestrator Dashboard",
-  description: "Zero-leakage control plane for AI orchestration",
+  title: "Agent Orchestrator Console",
+  description: "Operator control plane for Agent Orchestrator",
 };
 
 export default function RootLayout({
@@ -24,12 +27,13 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html
-      lang="en"
-      className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
-    >
-      <body className="min-h-full flex flex-col">
-        <StoreProvider>{children}</StoreProvider>
+    <html lang={DEFAULT_LOCALE} suppressHydrationWarning className="dark">
+      <body
+        className={`${geistSans.variable} ${geistMono.variable} antialiased bg-zinc-950 text-zinc-100`}
+      >
+        <StoreProvider>
+          <I18nProvider initialLocale={DEFAULT_LOCALE}>{children}</I18nProvider>
+        </StoreProvider>
       </body>
     </html>
   );

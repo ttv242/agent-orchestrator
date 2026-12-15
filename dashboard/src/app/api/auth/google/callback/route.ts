@@ -68,6 +68,7 @@ export async function GET(request: Request) {
   const data = await authRes.json();
   const authStatus = String(data?.status || 'approved');
   const userEmail = String(data?.user?.email || '');
+  const userRole = String(data?.user?.role || 'operator');
   const userId = String(data?.user?.id || '');
   const pendingTicket = String(data?.pendingTicket || '');
 
@@ -79,6 +80,7 @@ export async function GET(request: Request) {
     response.cookies.delete('orch_oauth_state');
     response.cookies.delete('orch_session');
     response.cookies.delete('orch_user_email');
+    response.cookies.delete('orch_user_role');
     response.cookies.delete('orch_pending_ticket');
     return response;
   }
@@ -122,6 +124,13 @@ export async function GET(request: Request) {
       maxAge: 60 * 60 * 24,
     });
   }
+  response.cookies.set('orch_user_role', userRole, {
+    httpOnly: true,
+    sameSite: 'lax',
+    secure: true,
+    path: '/',
+    maxAge: 60 * 60 * 24,
+  });
 
   return response;
 }
