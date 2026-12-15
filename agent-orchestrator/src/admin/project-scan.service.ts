@@ -673,7 +673,7 @@ export class ProjectScanService {
               content: prompt,
             },
           ],
-        },
+        }),
         signal: AbortSignal.timeout(30000),
       });
 
