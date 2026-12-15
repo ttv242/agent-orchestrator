@@ -16,9 +16,35 @@ const geistMono = Geist_Mono({
   subsets: ["latin"],
 });
 
+const rawSiteUrl =
+  process.env.NEXT_PUBLIC_SITE_URL ||
+  process.env.SITE_URL ||
+  "http://127.0.0.1:3001";
+const siteUrl = rawSiteUrl.replace(/\/+$/, "");
+
 export const metadata: Metadata = {
-  title: "Agent Orchestrator Console",
-  description: "Operator control plane for Agent Orchestrator",
+  metadataBase: new URL(siteUrl),
+  title: {
+    default: "Agent Orchestrator Console",
+    template: "%s | Agent Orchestrator Console",
+  },
+  description:
+    "Operator control plane for Agent Orchestrator: monitor workflows, LLM routing, telemetry, and multi-layer project diagnostics.",
+  openGraph: {
+    title: "Agent Orchestrator Console",
+    description:
+      "Operator control plane for Agent Orchestrator: monitor workflows, LLM routing, telemetry, and multi-layer project diagnostics.",
+    url: "/",
+    siteName: "Agent Orchestrator Console",
+    type: "website",
+    locale: DEFAULT_LOCALE === "vi" ? "vi_VN" : "en_US",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Agent Orchestrator Console",
+    description:
+      "Operator control plane for Agent Orchestrator: monitor workflows, LLM routing, telemetry, and multi-layer project diagnostics.",
+  },
 };
 
 export default function RootLayout({
