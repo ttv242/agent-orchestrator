@@ -119,7 +119,8 @@ const NAV_ITEMS: {
     shortLabel: "Scan",
     desc: "SUPER_ADMIN multi-layer project scan",
     icon: Route,
-
+  },
+  {
     id: "users",
     label: "Admin",
     shortLabel: "Admin",
@@ -1031,9 +1032,10 @@ export function TerminalDashboard({
                 <nav aria-label="Sidebar navigation" className="space-y-1.5">
                   {NAV_ITEMS.filter((item) => item.id !== "project-scan" || ["SUPER_ADMIN", "SUPERADMIN"].includes((getScanSessionMeta().role || "").trim().toUpperCase())).map((item) => {
 
-                    return (                    const Icon = item.icon;
+                    const Icon = item.icon;
                     const active = activeNav === item.id;
-                    if (item.id === "users") {
+
+                                        if (item.id === "users") {
                       return (
                         <div key={item.id} className="space-y-1">
                           <div
