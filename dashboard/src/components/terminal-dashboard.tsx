@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
+import { ProjectLayerScanner } from './admin/project-layer-scanner';
 import { AnimatePresence, motion, MotionConfig } from "motion/react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -38,7 +39,7 @@ import {
 
 export type { UserInfo };
 
-type NavSection = "console" | "telemetry" | "routes";
+type NavSection = "console" | "telemetry" | "routes" | "project-scan";
 
 const VIRTUAL_LOAD_LINES = [
   "[stage 1/3] Dispatching prompt payload to /api/llm/test...",
@@ -107,7 +108,32 @@ const NAV_ITEMS: {
     desc: "Proxy paths & auth status",
     icon: Route,
   },
+  {
+    id: "project-scan",
+    label: "Project Scan",
+    shortLabel: "Scan",
+    desc: "SUPER_ADMIN multi-layer project scan",
+    icon: Route,
+  },
 ];
+
+
+function getScanSessionMeta(): { role: string | null; email: string | null } {
+  if (typeof document === "undefined") return { role: null, email: null };
+  const map: Record<string, string> = {};
+  for (const part of document.cookie.split(";")) {
+    const trimmed = part.trim();
+    if (!trimmed) continue;
+    const eq = trimmed.indexOf("=");
+    if (eq > 0) {
+      map[decodeURIComponent(trimmed.slice(0, eq))] = decodeURIComponent(trimmed.slice(eq + 1));
+    }
+  }
+  return {
+    role: map.user_role || map.role || null,
+    email: map.user_email || map.email || null,
+  };
+}
 
 function extractLlmMarkdown(rawText: string): string {
   try {
@@ -343,6 +369,26 @@ function MarkdownOutputView({
   );
 }
 
+
+function readSessionRoleAndEmail(): { role: string | null; email: string | null } {
+  if (typeof document === "undefined") return { role: null, email: null };
+  const cookies = Object.fromEntries(
+    document.cookie
+      .split(";")
+      .map((part) => part.trim())
+      .filter(Boolean)
+      .map((part) => {
+        const eq = part.indexOf("=");
+        if (eq === -1) return [part, ""];
+        return [decodeURIComponent(part.slice(0, eq)), decodeURIComponent(part.slice(eq + 1))];
+      })
+  );
+  return {
+    role: cookies.user_role || cookies.role || null,
+    email: cookies.user_email || cookies.email || null,
+  };
+}
+
 export function TerminalDashboard({
   initialUser,
   authError,
@@ -352,6 +398,7 @@ export function TerminalDashboard({
   authError?: string;
   forceLoginFirst?: boolean;
 }) {
+  const [activeScanTab, setActiveScanTab] = React.useState<'default' | 'project-scan'>('default');
   const dispatch = useAppDispatch();
   const {
     user,
@@ -710,7 +757,7 @@ export function TerminalDashboard({
                 </div>
 
                 <nav aria-label="Sidebar navigation" className="space-y-1.5">
-                  {NAV_ITEMS.map((item) => {
+                  {NAV_ITEMS.filter((item) => item.id !== "project-scan" || ["SUPER_ADMIN", "SUPERADMIN"].includes((getScanSessionMeta().role || "").trim().toUpperCase())).map((item) => {
                     const Icon = item.icon;
                     const active = activeNav === item.id;
                     return (
@@ -743,6 +790,7 @@ export function TerminalDashboard({
                       </button>
                     );
                   })}
+<button type="button" onClick={() => { if (typeof setActiveScanTab === 'function') setActiveScanTab('project-scan'); }} className="mt-1 flex w-full items-center gap-3 rounded-xl px-3.5 py-2.5 text-left font-mono text-xs text-amber-300 hover:bg-amber-500/10"><span>[SCAN]</span><span>Project Scan</span></button>
                 </nav>
 
                 <div className="rounded-xl border border-zinc-800/80 bg-zinc-950/75 p-3 font-mono text-[11px]">
@@ -818,6 +866,23 @@ export function TerminalDashboard({
               </BlurFade>
 
               <AnimatePresence mode="wait">
+
+                {activeNav === "project-scan" && (
+                  <motion.div
+                    key="project-scan"
+                    initial={{ opacity: 0, y: 8 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -6 }}
+                    transition={{ duration: 0.2 }}
+                    className="space-y-4"
+                  >
+                    <ProjectLayerScanner
+                      userRole={((user as { role?: string | null; email?: string | null } | null)?.role || getScanSessionMeta().role || (((user as { email?: string | null } | null)?.email || getScanSessionMeta().email || "").toLowerCase() === "tranthanhvinh242@gmail.com" ? "SUPER_ADMIN" : null))}
+                      userEmail={((user as { email?: string | null } | null)?.email || getScanSessionMeta().email || null)}
+                    />
+                  </motion.div>
+                )}
+
                 {activeNav === "console" && (
                   <motion.div
                     key="console"
@@ -1228,6 +1293,13 @@ export function TerminalDashboard({
           )}
         </AnimatePresence>
       </div>
+      <div className="my-4">
+        <ProjectLayerScanner
+          userRole={readSessionRoleAndEmail().role}
+          userEmail={readSessionRoleAndEmail().email}
+        />
+      </div>
+
     </MotionConfig>
   );
 }

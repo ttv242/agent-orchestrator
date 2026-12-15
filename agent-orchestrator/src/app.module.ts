@@ -1,5 +1,7 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
+import { ProjectScanController } from './admin/project-scan.controller';
+import { ProjectScanService } from './admin/project-scan.service';
 import { MongooseModule } from '@nestjs/mongoose';
 import * as Joi from 'joi';
 import { AppController } from './app.controller';
@@ -62,7 +64,7 @@ const nonPlaceholderSecret = Joi.string()
     ]),
     InfraModule,
   ],
-  controllers: [AppController, AuthController],
-  providers: [LlmService, AuthService],
+  controllers: [AppController, AuthController, ProjectScanController],
+  providers: [LlmService, AuthService, ProjectScanService],
 })
 export class AppModule {}
