@@ -47,12 +47,16 @@ export class AppController {
       raw?.choices?.[0]?.message?.content ??
       (typeof raw?.output === 'string' ? raw.output : JSON.stringify(raw));
 
-    await this.logModel.create({
-      model,
-      prompt,
-      output,
-      latencyMs,
-    });
+    try {
+      await this.logModel.create({
+        model,
+        prompt,
+        output,
+        latencyMs,
+      });
+    } catch {
+      // Fallback if DB logging fails during high concurrency
+    }
 
     return {
       ok: true,

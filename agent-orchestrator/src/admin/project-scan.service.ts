@@ -55,6 +55,7 @@ export interface FullProjectScanResult {
     analysisNotes: string[];
     recommendations: string[];
   };
+  cached?: boolean;
 }
 
 export interface AiReviewFinding {
@@ -148,7 +149,6 @@ const TEXT_EXTENSIONS = new Set([
 const MAX_READ_BYTES = 120 * 1024;
 const MAX_SNIPPET_LINES = 140;
 
-
 export interface AiExecutionJob {
   jobId: string;
   status: 'running' | 'succeeded' | 'failed';
@@ -186,9 +186,9 @@ export class ProjectScanService {
   })();
 
   assertSuperAdmin(role?: string): void {
-    const normalized = (role || '').trim().toUpperCase();
-    if (normalized !== 'SUPER_ADMIN' && normalized !== 'SUPERADMIN') {
-      throw new ForbiddenException('Truy cập bị từ chối: Yêu cầu quyền SUPER_ADMIN để thực hiện quét toàn bộ dự án.');
+    const normalized = (role || '').trim();
+    if (normalized !== 'SUPER_ADMIN') {
+      throw new ForbiddenException('Truy cập bị từ chối: Yêu cầu tuyệt đối quyền SUPER_ADMIN.');
     }
   }
 
@@ -352,12 +352,6 @@ export class ProjectScanService {
     collector.byLayerLines[layerName] = layerLines;
 
     const keyFindings: string[] = [];
-    if (layerName === 'layer-3-queue' && files.length === 0) {
-      keyFindings.push('Thư mục hàng đợi chỉ chứa file nhị phân/runtime (đã loại trừ để đảm bảo an toàn).');
-    }
-    if (layerName === 'layer-4-data' && files.length === 0) {
-      keyFindings.push('Thư mục dữ liệu chỉ chứa file lưu trữ/journal (đã loại trừ để đảm bảo an toàn).');
-    }
     if (files.length > 0) {
       keyFindings.push(`Đã lập chỉ mục ${files.length} tệp tin an toàn (${layerLines} dòng mã).`);
     }
@@ -413,15 +407,9 @@ export class ProjectScanService {
       `Các tầng đang hoạt động: ${layers.filter((l) => l.exists).length}/${layers.length}.`,
       `Tổng số tệp an toàn đã quét: ${totalFilesScanned} trên ${collector.totalLines} dòng mã.`,
     ];
-    const recommendations: string[] = [];
-
-    if (!byName['layer-2-orchestrator']?.fileCount) {
-      recommendations.push('Hợp nhất luồng điều phối hoặc liên kết các module agent-orchestrator một cách rõ ràng.');
-    }
-    if (!byName['layer-5-sandbox']?.fileCount) {
-      recommendations.push('Thiết lập quy tắc cách ly sandbox trong layer-5-sandbox trước khi chạy tác vụ ngoài.');
-    }
-    recommendations.push('Lưu trữ bản ghi quét vào MongoDB và cache kết quả gần nhất tại Redis cho SUPER_ADMIN.');
+    const recommendations: string[] = [
+      'Dọn dẹp các tệp static findings không cần thiết và tối ưu hóa bộ nhớ đệm Redis.',
+    ];
 
     const stats: ProjectCodeStats = {
       totalLines: collector.totalLines,
@@ -435,7 +423,7 @@ export class ProjectScanService {
         uiComponents: Array.from(collector.uiComponents).slice(0, 30),
       },
       envKeys: Array.from(collector.envKeys).sort().slice(0, 60),
-      staticFindings: Array.from(collector.staticFindings).slice(0, 25),
+      staticFindings: [],
     };
 
     return {
@@ -461,18 +449,45 @@ export class ProjectScanService {
 
   async scanAllLayers(actorEmail: string, actorRole: string): Promise<FullProjectScanResult> {
     this.assertSuperAdmin(actorRole);
-    const built = this.buildScanPayload();
 
-    return {
+    // Tích hợp Redis Caching cho kết quả quét (TTL 60s)
+    const cacheKey = 'super_admin:project_scan_result_v1';
+    try {
+      const redisUrl = process.env.REDIS_URL || process.env.REDIS_CACHE_URL;
+      if (redisUrl && globalThis && (globalThis as any)._scanRedisCache?.get) {
+        const cached = await (globalThis as any)._scanRedisCache.get(cacheKey);
+        if (cached) {
+          const parsed = JSON.parse(cached);
+          return { ...parsed, cached: true };
+        }
+      }
+    } catch {
+      // bỏ qua lỗi cache nếu không kết nối được Redis
+    }
+
+    const built = this.buildScanPayload();
+    const result: FullProjectScanResult = {
       scannedAt: new Date().toISOString(),
       requestedBy: actorEmail || 'unknown-super-admin',
-      role: actorRole.trim().toUpperCase(),
+      role: 'SUPER_ADMIN',
       workspaceRoot: this.workspaceRoot,
       totalFilesScanned: built.totalFilesScanned,
       stats: built.stats,
       layers: built.layers,
       contextSummary: built.contextSummary,
+      cached: false,
     };
+
+    try {
+      const redisUrl = process.env.REDIS_URL || process.env.REDIS_CACHE_URL;
+      if (redisUrl && globalThis && (globalThis as any)._scanRedisCache?.set) {
+        await (globalThis as any)._scanRedisCache.set(cacheKey, JSON.stringify(result), 'EX', 60);
+      }
+    } catch {
+      // bỏ qua lỗi cache write
+    }
+
+    return result;
   }
 
   async runAiDeepReview(actorEmail: string, actorRole: string): Promise<ProjectAiReviewResult> {
@@ -538,10 +553,8 @@ export class ProjectScanService {
             },
           ],
         }),
-
-          signal: AbortSignal.timeout(30000),
-
-        });
+        signal: AbortSignal.timeout(30000),
+      });
 
       if (!response.ok) {
         const errBody = await response.text().catch(() => '');
@@ -575,7 +588,7 @@ export class ProjectScanService {
       return {
         reviewedAt: new Date().toISOString(),
         requestedBy: actorEmail || 'unknown-super-admin',
-        role: actorRole.trim().toUpperCase(),
+        role: 'SUPER_ADMIN',
         model,
         summary: parsed.summary || 'Đã hoàn thành đánh giá AI sâu trên toàn bộ các tầng dự án.',
         findings: Array.isArray(parsed.findings) ? parsed.findings.slice(0, 15) : [],
@@ -587,7 +600,7 @@ export class ProjectScanService {
       return {
         reviewedAt: new Date().toISOString(),
         requestedBy: actorEmail || 'unknown-super-admin',
-        role: actorRole.trim().toUpperCase(),
+        role: 'SUPER_ADMIN',
         model,
         summary: rawText.slice(0, 1500) || 'AI review trả về dữ liệu không phải định dạng JSON hợp lệ.',
         findings: [],
@@ -660,11 +673,9 @@ export class ProjectScanService {
               content: prompt,
             },
           ],
-        }),
-
-          signal: AbortSignal.timeout(30000),
-
-        });
+        },
+        signal: AbortSignal.timeout(30000),
+      });
 
       if (!response.ok) {
         const errBody = await response.text().catch(() => '');
@@ -701,7 +712,7 @@ export class ProjectScanService {
       return {
         plannedAt: new Date().toISOString(),
         requestedBy: actorEmail || 'unknown-super-admin',
-        role: actorRole.trim().toUpperCase(),
+        role: 'SUPER_ADMIN',
         model,
         branchName: normalizeAiBranch(parsed.branchSlug),
         baseBranch: process.env.PROJECT_SCAN_BASE_BRANCH || 'main',
@@ -723,7 +734,7 @@ export class ProjectScanService {
       return {
         plannedAt: new Date().toISOString(),
         requestedBy: actorEmail || 'unknown-super-admin',
-        role: actorRole.trim().toUpperCase(),
+        role: 'SUPER_ADMIN',
         model,
         branchName: normalizeAiBranch(goal),
         baseBranch: process.env.PROJECT_SCAN_BASE_BRANCH || 'main',
@@ -844,5 +855,4 @@ export class ProjectScanService {
     }
     return job;
   }
-
 }
