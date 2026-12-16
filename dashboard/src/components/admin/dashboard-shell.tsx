@@ -6,19 +6,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { AnimatePresence, MotionConfig, motion } from "framer-motion";
 import {
-  Activity,
-  ChevronDown,
-  Crown,
-  Folder,
-  LayoutDashboard,
-  LogOut,
-  Menu,
-  Route,
-  ScanSearch,
-  ShieldAlert,
-  Terminal as TerminalIcon,
-  X,
-} from "lucide-react";
+  Activity, ChevronDown, Crown, Folder, LayoutDashboard, LogOut, Menu, Route, ScanSearch, ShieldAlert, Terminal as TerminalIcon, X, FileText } from "lucide-react";
 import { useI18n } from "@/components/i18n-provider";
 import { LanguageSwitcher } from "@/components/language-switcher";
 import { BorderBeam } from "@/components/magicui/border-beam";
@@ -34,6 +22,7 @@ export type DashboardNavId =
   | "console"
   | "telemetry"
   | "routes"
+  | "sample-posts"
   | "project-scan"
   | "root-explorer"
   | "users";
@@ -80,6 +69,14 @@ const STANDARD_NAV_ITEMS: NavConfigItem[] = [
     shortLabel: "Routes",
     desc: "Proxy paths & auth status",
     icon: Route,
+  },
+  {
+    id: "sample-posts",
+    href: "/dashboard/sample-posts",
+    label: "Bài viết mẫu",
+    shortLabel: "Bài mẫu",
+    desc: "Thư viện nội dung, hashtag & media mẫu",
+    icon: FileText,
   },
 ];
 

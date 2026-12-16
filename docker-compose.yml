@@ -81,6 +81,7 @@ services:
     security_opt:
       - no-new-privileges:true
     environment:
+      TERMUX_SOCIAL_POSTS_URL: http://172.19.0.1:8789
       AI_PLAN_RUNNER_URL: http://172.21.0.1:3099
       PROJECT_SCAN_AI_MODEL: smart-llm
       PROJECT_SCAN_ROOT: /workspace

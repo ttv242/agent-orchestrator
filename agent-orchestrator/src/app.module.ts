@@ -1,3 +1,4 @@
+import { SocialPostsModule } from "./social-posts/social-posts.module";
 import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { ProjectScanController } from './admin/project-scan.controller';
@@ -24,7 +25,7 @@ const nonPlaceholderSecret = Joi.string()
   }, 'reject placeholder secret');
 
 @Module({
-  imports: [
+  imports: [ SocialPostsModule,
     ConfigModule.forRoot({
       isGlobal: true,
       envFilePath: [".env", "../.env", "/root/workspaces/.env"],
