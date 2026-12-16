@@ -25,6 +25,7 @@ export async function GET(
     const forceDownload = req.nextUrl.searchParams.get("download") === "1";
 
     const res = await fetch(target, {
+      signal: AbortSignal.timeout(20000),
       method: "GET",
       cache: "no-store",
       headers: rangeHeader ? { Range: rangeHeader } : undefined,
@@ -75,7 +76,8 @@ export async function DELETE(
   try {
     const { id, filename } = await context.params;
     const target = `${getNestBaseUrl()}/social-posts/${encodeURIComponent(id)}/files/${encodeURIComponent(filename)}`;
-    const res = await fetch(target, { method: "DELETE", cache: "no-store" });
+    const res = await fetch(target, {
+      signal: AbortSignal.timeout(20000), method: "DELETE", cache: "no-store" });
     const text = await res.text();
     return new NextResponse(text, {
       status: res.status,

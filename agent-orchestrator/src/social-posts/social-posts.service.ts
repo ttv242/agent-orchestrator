@@ -45,10 +45,12 @@ export class SocialPostsService {
 
     let res: Response;
     try {
+      const timeoutMs = init.contentType && init.contentType.includes("multipart/form-data") ? 35000 : 10000;
       res = await fetch(url, {
         method: init.method,
         headers,
         body: init.body,
+        signal: AbortSignal.timeout(timeoutMs),
       });
     } catch (err) {
       throw new InternalServerErrorException(
@@ -148,7 +150,7 @@ export class SocialPostsService {
 
     let res: Response;
     try {
-      res = await fetch(url, { method: "GET", headers });
+      res = await fetch(url, { method: "GET", headers, signal: AbortSignal.timeout(20000) });
     } catch (err) {
       throw new InternalServerErrorException(
         `Cannot stream media from Termux API: ${(err as Error).message}`,

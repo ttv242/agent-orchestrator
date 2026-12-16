@@ -14,7 +14,7 @@ export async function GET(req: NextRequest) {
   try {
     const search = req.nextUrl.search || "";
     const target = `${getNestBaseUrl()}/social-posts${search}`;
-    const res = await fetch(target, { cache: "no-store" });
+    const res = await fetch(target, { cache: "no-store", signal: AbortSignal.timeout(8000) });
     const text = await res.text();
     return new NextResponse(text, {
       status: res.status,
@@ -38,6 +38,7 @@ export async function POST(req: NextRequest) {
       method: "POST",
       headers: { "Content-Type": contentType },
       body: rawBody,
+      signal: AbortSignal.timeout(30000),
     });
     const text = await res.text();
     return new NextResponse(text, {

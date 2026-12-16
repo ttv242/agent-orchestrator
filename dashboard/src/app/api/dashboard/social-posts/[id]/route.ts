@@ -25,7 +25,8 @@ async function forwardById(
     init.body = await req.arrayBuffer();
   }
 
-  const res = await fetch(target, init);
+  const timeoutMs = init.body ? 30000 : 10000;
+  const res = await fetch(target, { ...init, signal: AbortSignal.timeout(timeoutMs) });
   const text = await res.text();
   return new NextResponse(text, {
     status: res.status,
