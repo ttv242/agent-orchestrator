@@ -1,7 +1,9 @@
 import React from "react";
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
+import { Toaster } from "sonner";
 import { StoreProvider } from "@/store/StoreProvider";
+import { QueryProvider } from "@/components/query-provider";
 import { ThemeProvider } from "@/components/theme-provider";
 import { I18nProvider } from "@/components/i18n-provider";
 import { DraggableHomeMenu } from "@/components/draggable-home-menu";
@@ -60,10 +62,25 @@ export default function RootLayout({
         className={`${geistSans.variable} ${geistMono.variable} antialiased bg-zinc-950 text-zinc-100`}
       >
         <StoreProvider>
-          <ThemeProvider><I18nProvider initialLocale={DEFAULT_LOCALE}>
-            {children}
-            <DraggableHomeMenu />
-          </I18nProvider></ThemeProvider>
+          <QueryProvider>
+            <ThemeProvider>
+              <I18nProvider initialLocale={DEFAULT_LOCALE}>
+                {children}
+                <DraggableHomeMenu />
+                <Toaster
+                  theme="dark"
+                  position="bottom-center"
+                  expand={false}
+                  visibleToasts={3}
+                  closeButton
+                  toastOptions={{
+                    className:
+                      "max-w-[360px] !rounded-xl !border !border-zinc-800 !bg-zinc-950/95 !text-zinc-100 !py-2.5 !px-3.5 text-xs font-mono shadow-2xl backdrop-blur-md",
+                  }}
+                />
+              </I18nProvider>
+            </ThemeProvider>
+          </QueryProvider>
         </StoreProvider>
       </body>
     </html>

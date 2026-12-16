@@ -4,6 +4,16 @@ import React from "react";
 import { Bell, CheckCheck, Trash2, AlertTriangle, CheckCircle2, Info } from "lucide-react";
 import { useI18n } from "@/components/i18n-provider";
 
+export interface RetryPostDraft {
+  mode: "create" | "edit";
+  targetId?: string | null;
+  title: string;
+  platform: string;
+  status: string;
+  content: string;
+  hashtags: string;
+}
+
 export interface AppNotification {
   id: string;
   title: string;
@@ -11,6 +21,7 @@ export interface AppNotification {
   level: "info" | "success" | "warning";
   time: string;
   read: boolean;
+  retryDraft?: RetryPostDraft;
 }
 
 const STORAGE_KEY = "orchestrator:notifications:v1";
@@ -52,7 +63,6 @@ export function NotificationBell() {
     } catch {}
   }, []);
 
-  // Poll nhẹ /api/stack/health định kỳ để sinh cảnh báo nếu trạng thái thay đổi
   React.useEffect(() => {
     let active = true;
     let prevStatus = "";
@@ -84,9 +94,7 @@ export function NotificationBell() {
           });
         }
         prevStatus = st;
-      } catch {
-        // Bỏ qua lỗi mạng tạm thời khi chưa có session
-      }
+      } catch {}
     };
 
     void probe();
@@ -97,7 +105,6 @@ export function NotificationBell() {
     };
   }, [locale]);
 
-  // Lắng nghe custom event "orchestrator:notify" từ bất kỳ trang/component nào
   React.useEffect(() => {
     const onNotify = (ev: Event) => {
       const ce = ev as CustomEvent<Partial<AppNotification>>;
@@ -111,6 +118,7 @@ export function NotificationBell() {
           ce.detail.time ||
           new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
         read: false,
+        retryDraft: ce.detail.retryDraft,
       };
       setItems((cur) => {
         const next = [entry, ...cur].slice(0, 25);
@@ -124,7 +132,6 @@ export function NotificationBell() {
     return () => window.removeEventListener("orchestrator:notify", onNotify);
   }, []);
 
-  // Đóng popover khi click ra ngoài
   React.useEffect(() => {
     if (!open) return;
     const onDocClick = (e: MouseEvent) => {
@@ -142,8 +149,17 @@ export function NotificationBell() {
     persist(items.map((i) => ({ ...i, read: true })));
   };
 
-  const markRead = (id: string) => {
-    persist(items.map((i) => (i.id === id ? { ...i, read: true } : i)));
+  const handleItemClick = (item: AppNotification) => {
+    const next = items.map((i) => (i.id === item.id ? { ...i, read: true } : i));
+    persist(next);
+    if (item.retryDraft) {
+      setOpen(false);
+      window.dispatchEvent(
+        new CustomEvent("sample-posts:reopen-draft", {
+          detail: item.retryDraft,
+        }),
+      );
+    }
   };
 
   const clearAll = () => {
@@ -209,7 +225,7 @@ export function NotificationBell() {
                 <button
                   key={item.id}
                   type="button"
-                  onClick={() => markRead(item.id)}
+                  onClick={() => handleItemClick(item)}
                   className={`flex w-full items-start gap-2.5 px-3.5 py-2.5 text-left transition hover:bg-zinc-900/80 ${
                     item.read ? "opacity-70" : "bg-cyan-500/[0.04]"
                   }`}
@@ -235,6 +251,13 @@ export function NotificationBell() {
                     {item.detail && (
                       <p className="mt-0.5 line-clamp-2 text-[11px] text-zinc-400">
                         {item.detail}
+                      </p>
+                    )}
+                    {item.retryDraft && (
+                      <p className="mt-1 font-mono text-[10px] text-amber-300">
+                        {locale === "vi"
+                          ? "Nhấn để mở lại form với đủ nội dung"
+                          : "Click to reopen form with saved content"}
                       </p>
                     )}
                   </div>

@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 
 const DEFAULT_TIMEOUT_MS = 30000;
 const DEFAULT_ORCHESTRATOR_URL =
-  "http://172.21.0.3:3000/orchestrator/llm/test";
+  "http://172.19.0.3:3000/orchestrator/llm/test";
 
 function resolveTimeoutMs(): number {
   const raw = process.env.ORCHESTRATOR_LLM_TIMEOUT_MS;
