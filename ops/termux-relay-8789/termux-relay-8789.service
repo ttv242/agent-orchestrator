@@ -1,0 +1,22 @@
+[Unit]
+Description=Termux SSH Reverse Tunnel Relay (8789 -> 127.0.0.1:8788)
+After=network-online.target ssh.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/root
+Environment="RELAY_LISTEN_HOST=0.0.0.0"
+Environment="RELAY_LISTEN_PORT=8789"
+Environment="RELAY_TARGET_HOST=127.0.0.1"
+Environment="RELAY_TARGET_PORT=8788"
+Environment="RELAY_MAX_CONCURRENT=6"
+Environment="RELAY_IDLE_TIMEOUT=20.0"
+ExecStart=/usr/bin/python3 -u /root/termux_relay_8789.py
+StandardOutput=append:/var/log/termux-relay-8789.log
+StandardError=append:/var/log/termux-relay-8789.log
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target
