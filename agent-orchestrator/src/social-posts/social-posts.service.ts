@@ -45,7 +45,8 @@ export class SocialPostsService {
 
     let res: Response;
     try {
-      const timeoutMs = init.contentType && init.contentType.includes("multipart/form-data") ? 35000 : 10000;
+      const uploadTimeoutMs = Number(process.env.TERMUX_UPLOAD_TIMEOUT_MS || 300000);
+      const timeoutMs = init.contentType && init.contentType.includes("multipart/form-data") ? uploadTimeoutMs : 15000;
       res = await fetch(url, {
         method: init.method,
         headers,

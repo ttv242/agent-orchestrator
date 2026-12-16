@@ -38,7 +38,9 @@ export async function POST(req: NextRequest) {
       method: "POST",
       headers: { "Content-Type": contentType },
       body: rawBody,
-      signal: AbortSignal.timeout(30000),
+      signal: AbortSignal.timeout(
+        Number(process.env.SOCIAL_POST_UPLOAD_TIMEOUT_MS || 300000),
+      ),
     });
     const text = await res.text();
     return new NextResponse(text, {
