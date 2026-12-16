@@ -1,6 +1,7 @@
 "use client";
 
 import React from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { AnimatePresence, MotionConfig, motion } from "framer-motion";
@@ -128,7 +129,7 @@ export function DashboardShell({
 }) {
   const pathname = usePathname();
   const { locale, dict: t } = useI18n();
-  const [adminDropdownOpen, setAdminDropdownOpen] = React.useState(true);
+  const [adminDropdownOpen, setAdminDropdownOpen] = useState(true);
   const [leftDrawerOpen, setLeftDrawerOpen] = React.useState(false);
   const [bottomSuperAdminOpen, setBottomSuperAdminOpen] = React.useState(false);
 
@@ -320,6 +321,117 @@ export function DashboardShell({
     </div>
   );
 
+  const hamburgerStorageKey = "dashboard:shell-hamburger-y:v1";
+  const hamburgerBtnRef = useRef<HTMLButtonElement | null>(null);
+  const hamburgerRafRef = useRef<number | null>(null);
+  const hamburgerDragRef = useRef<{
+    pointerId: number | null;
+    startY: number;
+    startTop: number;
+    currentTop: number;
+    moved: boolean;
+  }>({
+    pointerId: null,
+    startY: 0,
+    startTop: 280,
+    currentTop: 280,
+    moved: false,
+  });
+  const [hamburgerTop, setHamburgerTop] = useState<number>(280);
+  const [isDraggingHamburger, setIsDraggingHamburger] = useState(false);
+
+  const clampHamburgerTop = (rawTop: number) => {
+    if (typeof window === "undefined") return Math.max(72, rawTop);
+    const h = hamburgerBtnRef.current?.offsetHeight ?? 44;
+    const minTop = 72;
+    const maxTop = Math.max(minTop + 24, window.innerHeight - h - 24);
+    return Math.min(maxTop, Math.max(minTop, rawTop));
+  };
+
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem(hamburgerStorageKey);
+      const parsed = saved ? Number(saved) : NaN;
+      const initial = Number.isFinite(parsed)
+        ? clampHamburgerTop(parsed)
+        : clampHamburgerTop(Math.round(window.innerHeight * 0.5));
+      hamburgerDragRef.current.currentTop = initial;
+      setHamburgerTop(initial);
+    } catch {
+      const fallback = clampHamburgerTop(280);
+      hamburgerDragRef.current.currentTop = fallback;
+      setHamburgerTop(fallback);
+    }
+
+    const handleResize = () => {
+      const next = clampHamburgerTop(hamburgerDragRef.current.currentTop);
+      hamburgerDragRef.current.currentTop = next;
+      setHamburgerTop(next);
+    };
+    window.addEventListener("resize", handleResize);
+    return () => {
+      window.removeEventListener("resize", handleResize);
+      if (hamburgerRafRef.current !== null) {
+        window.cancelAnimationFrame(hamburgerRafRef.current);
+      }
+    };
+  }, []);
+
+  const scheduleHamburgerTop = (nextTop: number) => {
+    hamburgerDragRef.current.currentTop = nextTop;
+    if (hamburgerRafRef.current !== null) return;
+    hamburgerRafRef.current = window.requestAnimationFrame(() => {
+      hamburgerRafRef.current = null;
+      setHamburgerTop(hamburgerDragRef.current.currentTop);
+    });
+  };
+
+  const handleHamburgerPointerDown = (e: React.PointerEvent<HTMLButtonElement>) => {
+    if (e.pointerType === "mouse" && e.button !== 0) return;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    hamburgerDragRef.current = {
+      pointerId: e.pointerId,
+      startY: e.clientY,
+      startTop: hamburgerDragRef.current.currentTop,
+      currentTop: hamburgerDragRef.current.currentTop,
+      moved: false,
+    };
+    setIsDraggingHamburger(true);
+  };
+
+  const handleHamburgerPointerMove = (e: React.PointerEvent<HTMLButtonElement>) => {
+    const st = hamburgerDragRef.current;
+    if (st.pointerId !== e.pointerId) return;
+    const dy = e.clientY - st.startY;
+    if (Math.abs(dy) > 5) {
+      st.moved = true;
+    }
+    if (!st.moved) return;
+    scheduleHamburgerTop(clampHamburgerTop(st.startTop + dy));
+  };
+
+  const handleHamburgerPointerEnd = (e: React.PointerEvent<HTMLButtonElement>) => {
+    const st = hamburgerDragRef.current;
+    if (st.pointerId !== e.pointerId) return;
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    }
+    const wasMoved = st.moved;
+    const finalTop = clampHamburgerTop(st.currentTop);
+    st.pointerId = null;
+    st.moved = false;
+    setIsDraggingHamburger(false);
+    setHamburgerTop(finalTop);
+
+    try {
+      window.localStorage.setItem(hamburgerStorageKey, String(Math.round(finalTop)));
+    } catch {}
+
+    if (!wasMoved) {
+      setLeftDrawerOpen((prev) => !prev);
+    }
+  };
+
   return (
     <MotionConfig reducedMotion="user">
       <div className="min-h-screen bg-zinc-950 dark:bg-zinc-950 text-zinc-100 dark:text-zinc-100 flex flex-col">
@@ -444,13 +556,23 @@ export function DashboardShell({
         {/* Right-edge hamburger button to trigger left sidebar */}
         {user && (
           <motion.button
+            ref={hamburgerBtnRef}
             type="button"
             aria-label="Toggle left sidebar"
             aria-expanded={leftDrawerOpen}
-            whileHover={{ scale: 1.06 }}
-            whileTap={{ scale: 0.92 }}
-            onClick={() => setLeftDrawerOpen((prev) => !prev)}
-            className="fixed right-2.5 top-1/2 z-50 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-2xl border border-cyan-400/40 bg-zinc-900/95 dark:bg-zinc-900/95 text-cyan-200 shadow-[0_8px_28px_rgba(0,0,0,0.7)] backdrop-blur-xl transition hover:border-cyan-300/70 hover:bg-zinc-800 dark:bg-zinc-800"
+            title="Drag up/down along right edge or tap to toggle sidebar"
+            onPointerDown={handleHamburgerPointerDown}
+            onPointerMove={handleHamburgerPointerMove}
+            onPointerUp={handleHamburgerPointerEnd}
+            onPointerCancel={handleHamburgerPointerEnd}
+            style={{ top: `${hamburgerTop}px` }}
+            whileHover={{ scale: isDraggingHamburger ? 1.05 : 1.06 }}
+            whileTap={{ scale: 0.94 }}
+            className={`fixed right-2.5 z-50 flex h-11 w-11 touch-none select-none items-center justify-center rounded-2xl border border-cyan-400/40 bg-zinc-900/95 text-cyan-200 shadow-[0_8px_28px_rgba(0,0,0,0.7)] backdrop-blur-xl will-change-transform ${
+              isDraggingHamburger
+                ? "cursor-grabbing scale-105 border-cyan-300/80 ring-2 ring-cyan-400/30"
+                : "cursor-grab transition-[border-color,background-color,box-shadow] duration-150 hover:border-cyan-300/70 hover:bg-zinc-800"
+            }`}
           >
             <AnimatePresence mode="wait" initial={false}>
               {leftDrawerOpen ? (
