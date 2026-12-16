@@ -1,21 +1,8 @@
 import axios, { AxiosError } from 'axios';
 import { NextRequest, NextResponse } from 'next/server';
+import { authorizeSuperAdminRequest } from '@/lib/auth-session';
 
-function normalizeRole(raw?: string | null): string {
-  return (raw || '').trim().toUpperCase();
-}
-
-function getActorHeaders(req: NextRequest) {
-  const roleHeader = req.headers.get('x-user-role');
-  const roleCookie = req.cookies.get('user_role')?.value || req.cookies.get('role')?.value;
-  const role = normalizeRole(roleHeader || roleCookie);
-
-  const email = (
-    req.headers.get('x-user-email') ||
-    req.cookies.get('user_email')?.value ||
-    'super-admin'
-  ).trim();
-
+function getActorConfig(req: NextRequest, role: string, email: string) {
   const internalToken = (
     req.headers.get('x-internal-token') ||
     process.env.ORCHESTRATOR_INTERNAL_TOKEN ||
@@ -28,19 +15,24 @@ function getActorHeaders(req: NextRequest) {
     'http://127.0.0.1:3000'
   ).replace(/\/+$/, '');
 
-  return { role, email, internalToken, baseUrl };
+  return {
+    role,
+    email: (email || 'super-admin').trim(),
+    internalToken,
+    baseUrl,
+  };
 }
 
 export async function GET(req: NextRequest) {
-  const { role, email, internalToken, baseUrl } = getActorHeaders(req);
-
-  if (role !== 'SUPER_ADMIN' && role !== 'SUPERADMIN') {
+  const auth = authorizeSuperAdminRequest(req);
+  if (!auth.ok) {
     return NextResponse.json(
-      { error: 'Truy cập bị từ chối', detail: 'Yêu cầu quyền SUPER_ADMIN.' },
-      { status: 403 },
+      { error: auth.error, code: auth.code, detail: auth.error },
+      { status: auth.status },
     );
   }
 
+  const { role, email, internalToken, baseUrl } = getActorConfig(req, auth.actor.role, auth.actor.email);
   const taskId = (req.nextUrl.searchParams.get('taskId') || '').trim();
   if (!taskId) {
     return NextResponse.json(
@@ -85,18 +77,15 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
-  const { role, email, internalToken, baseUrl } = getActorHeaders(req);
-
-  if (role !== 'SUPER_ADMIN' && role !== 'SUPERADMIN') {
+  const auth = authorizeSuperAdminRequest(req);
+  if (!auth.ok) {
     return NextResponse.json(
-      {
-        error: 'Truy cập bị từ chối',
-        detail: 'Yêu cầu quyền SUPER_ADMIN hợp lệ để tạo kế hoạch triển khai AI.',
-      },
-      { status: 403 },
+      { error: auth.error, code: auth.code, detail: auth.error },
+      { status: auth.status },
     );
   }
 
+  const { role, email, internalToken, baseUrl } = getActorConfig(req, auth.actor.role, auth.actor.email);
   const taskId = (req.headers.get('x-ai-task-id') || '').trim();
   const body = await req.json().catch(() => ({}));
 

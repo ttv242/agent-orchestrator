@@ -2,6 +2,7 @@ import React from "react";
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import { StoreProvider } from "@/store/StoreProvider";
+import { ThemeProvider } from "@/components/theme-provider";
 import { I18nProvider } from "@/components/i18n-provider";
 import { DraggableHomeMenu } from "@/components/draggable-home-menu";
 import { DEFAULT_LOCALE } from "@/i18n/config";
@@ -59,10 +60,10 @@ export default function RootLayout({
         className={`${geistSans.variable} ${geistMono.variable} antialiased bg-zinc-950 text-zinc-100`}
       >
         <StoreProvider>
-          <I18nProvider initialLocale={DEFAULT_LOCALE}>
+          <ThemeProvider><I18nProvider initialLocale={DEFAULT_LOCALE}>
             {children}
             <DraggableHomeMenu />
-          </I18nProvider>
+          </I18nProvider></ThemeProvider>
         </StoreProvider>
       </body>
     </html>

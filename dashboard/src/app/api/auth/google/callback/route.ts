@@ -1,5 +1,6 @@
 import { cookies } from 'next/headers';
 import { NextResponse } from 'next/server';
+import { resolveEffectiveRole, shouldUseSecureCookie } from '@/lib/auth-helpers';
 
 function getPublicOrigin(request: Request): string {
   const redirectUri = process.env.GOOGLE_REDIRECT_URI;
@@ -68,7 +69,8 @@ export async function GET(request: Request) {
   const data = await authRes.json();
   const authStatus = String(data?.status || 'approved');
   const userEmail = String(data?.user?.email || '');
-  const userRole = String(data?.user?.role || 'operator');
+  const isSecure = shouldUseSecureCookie(request);
+  const userRole = resolveEffectiveRole(String(data?.user?.role || 'operator'), userEmail);
   const userId = String(data?.user?.id || '');
   const pendingTicket = String(data?.pendingTicket || '');
 
@@ -94,7 +96,7 @@ export async function GET(request: Request) {
     response.cookies.set('orch_pending_ticket', pendingTicket, {
       httpOnly: true,
       sameSite: 'lax',
-      secure: true,
+      secure: isSecure,
       path: '/',
       maxAge: 60 * 15,
     });
@@ -110,7 +112,7 @@ export async function GET(request: Request) {
   response.cookies.set('orch_session', userId || 'authenticated-operator', {
     httpOnly: true,
     sameSite: 'lax',
-    secure: true,
+    secure: isSecure,
     path: '/',
     maxAge: 60 * 60 * 24,
   });
@@ -119,7 +121,7 @@ export async function GET(request: Request) {
     response.cookies.set('orch_user_email', userEmail, {
       httpOnly: true,
       sameSite: 'lax',
-      secure: true,
+      secure: isSecure,
       path: '/',
       maxAge: 60 * 60 * 24,
     });
@@ -127,7 +129,7 @@ export async function GET(request: Request) {
   response.cookies.set('orch_user_role', userRole, {
     httpOnly: true,
     sameSite: 'lax',
-    secure: true,
+    secure: isSecure,
     path: '/',
     maxAge: 60 * 60 * 24,
   });

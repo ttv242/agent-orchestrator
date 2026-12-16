@@ -85,7 +85,7 @@ export function HomeOrchestrator() {
 
   return (
     <MotionConfig reducedMotion="user">
-      <div className="relative min-h-screen overflow-x-hidden bg-zinc-950 font-mono text-zinc-100 selection:bg-emerald-500/30 selection:text-emerald-200">
+      <div className="relative min-h-screen overflow-x-hidden bg-zinc-950 dark:bg-zinc-950 font-mono text-zinc-100 dark:text-zinc-100 selection:bg-emerald-500/30 selection:text-emerald-200">
         <div className="fixed right-4 top-4 z-50">
           <LanguageSwitcher />
         </div>
@@ -104,7 +104,7 @@ export function HomeOrchestrator() {
             initial={{ opacity: 0, y: -12 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
-            className="flex flex-wrap items-center justify-between gap-4 border-b border-zinc-800/90 pb-5 pr-28 sm:pr-32"
+            className="flex flex-wrap items-center justify-between gap-4 border-b border-zinc-800/90 dark:border-zinc-800/90 pb-5 pr-28 sm:pr-32"
           >
             <div className="flex flex-wrap items-center gap-3">
               <Link
@@ -115,7 +115,7 @@ export function HomeOrchestrator() {
                 <span>{locale === "vi" ? "Giải pháp" : "Solution"}</span>
               </Link>
 
-              <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-zinc-800 bg-zinc-900/90 text-emerald-400 shadow-inner">
+              <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-zinc-800 dark:border-zinc-800 bg-zinc-900/90 dark:bg-zinc-900/90 text-emerald-400 shadow-inner">
                 <Terminal className="h-4 w-4" />
               </span>
 
@@ -123,19 +123,19 @@ export function HomeOrchestrator() {
                 <p className="text-[11px] tracking-widest text-emerald-400">
                   AGENT-ORCHESTRATOR // CORE RUNTIME
                 </p>
-                <p className="text-xs text-zinc-400">{dict.homeBadge}</p>
+                <p className="text-xs text-zinc-400 dark:text-zinc-400">{dict.homeBadge}</p>
               </div>
             </div>
 
             <div className="flex flex-wrap items-center gap-2.5">
-              <span className="inline-flex items-center gap-2 rounded-full border border-zinc-800 bg-zinc-900/85 px-3 py-1 text-[11px] text-zinc-300">
+              <span className="inline-flex items-center gap-2 rounded-full border border-zinc-800 dark:border-zinc-800 bg-zinc-900/85 dark:bg-zinc-900/85 px-3 py-1 text-[11px] text-zinc-300 dark:text-zinc-300">
                 <span className="h-2 w-2 rounded-full bg-emerald-400 animate-pulse" />
                 PROXY BOUNDARY ACTIVE
               </span>
 
               <Link
                 href="/auth/pending"
-                className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-800 bg-zinc-900/80 px-3 py-1.5 text-xs text-zinc-300 transition hover:border-zinc-700 hover:text-white"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-800 dark:border-zinc-800 bg-zinc-900/80 dark:bg-zinc-900/80 px-3 py-1.5 text-xs text-zinc-300 dark:text-zinc-300 transition hover:border-zinc-700 dark:border-zinc-700 hover:text-white"
               >
                 <Clock className="h-3.5 w-3.5 text-cyan-300" />
                 <span>{locale === "vi" ? "Phê duyệt" : "Pending"}</span>
@@ -156,7 +156,7 @@ export function HomeOrchestrator() {
 
           <section className="pt-12 pb-10">
             <BlurFade delay={0.05} inView>
-              <div className="mb-5 inline-flex items-center gap-2 rounded-full border border-emerald-500/25 bg-zinc-900/80 px-3.5 py-1 text-xs text-zinc-300 shadow-sm">
+              <div className="mb-5 inline-flex items-center gap-2 rounded-full border border-emerald-500/25 bg-zinc-900/80 dark:bg-zinc-900/80 px-3.5 py-1 text-xs text-zinc-300 dark:text-zinc-300 shadow-sm">
                 <Activity className="h-3.5 w-3.5 text-emerald-400" />
                 <span>ZERO DIRECT CLIENT-TO-BACKEND LEAKAGE • /api/* ONLY</span>
               </div>
@@ -169,7 +169,7 @@ export function HomeOrchestrator() {
             </BlurFade>
 
             <BlurFade delay={0.17} inView>
-              <p className="mt-4 max-w-2xl text-sm leading-relaxed text-zinc-400 sm:text-base">
+              <p className="mt-4 max-w-2xl text-sm leading-relaxed text-zinc-400 dark:text-zinc-400 sm:text-base">
                 {dict.homeSubtitle}
               </p>
             </BlurFade>
@@ -179,7 +179,7 @@ export function HomeOrchestrator() {
                 <motion.div whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.98 }}>
                   <Link
                     href="/dashboard"
-                    className="inline-flex items-center gap-2 rounded-lg bg-emerald-400 px-4 py-2.5 text-xs font-semibold text-zinc-950 shadow-lg shadow-emerald-500/15 transition hover:bg-emerald-300 sm:text-sm"
+                    className="inline-flex items-center gap-2 rounded-lg bg-emerald-400 px-4 py-2.5 text-xs font-semibold text-zinc-950 dark:text-zinc-950 shadow-lg shadow-emerald-500/15 transition hover:bg-emerald-300 sm:text-sm"
                   >
                     {dict.openDashboard}
                     <ArrowUpRight className="h-4 w-4" />
@@ -199,7 +199,7 @@ export function HomeOrchestrator() {
                 <motion.div whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.98 }}>
                   <a
                     href="/api/auth/google/start"
-                    className="inline-flex items-center gap-2 rounded-lg border border-zinc-700/90 bg-zinc-900/90 px-4 py-2.5 text-xs text-zinc-200 transition hover:border-zinc-500 hover:bg-zinc-800/80 sm:text-sm"
+                    className="inline-flex items-center gap-2 rounded-lg border border-zinc-700/90 dark:border-zinc-700/90 bg-zinc-900/90 dark:bg-zinc-900/90 px-4 py-2.5 text-xs text-zinc-200 dark:text-zinc-200 transition hover:border-zinc-500 dark:border-zinc-500 hover:bg-zinc-800/80 dark:bg-zinc-800/80 sm:text-sm"
                   >
                     {dict.signInGoogle}
                   </a>
@@ -217,18 +217,18 @@ export function HomeOrchestrator() {
                 <motion.div
                   whileHover={{ y: -3 }}
                   transition={{ type: "spring", stiffness: 360, damping: 28 }}
-                  className="h-full rounded-xl border border-zinc-800/90 bg-zinc-900/55 p-5 shadow-lg backdrop-blur-sm transition-colors hover:border-emerald-500/35"
+                  className="h-full rounded-xl border border-zinc-800/90 dark:border-zinc-800/90 bg-zinc-900/55 dark:bg-zinc-900/55 p-5 shadow-lg backdrop-blur-sm transition-colors hover:border-emerald-500/35"
                 >
-                  <p className="text-[11px] tracking-wider text-zinc-400">
+                  <p className="text-[11px] tracking-wider text-zinc-400 dark:text-zinc-400">
                     {item.label}
                   </p>
-                  <div className="mt-2 flex items-baseline gap-1 text-2xl font-semibold text-zinc-50 sm:text-3xl">
+                  <div className="mt-2 flex items-baseline gap-1 text-2xl font-semibold text-zinc-50 dark:text-zinc-50 sm:text-3xl">
                     <NumberTicker value={item.value} />
                     <span className="text-sm font-normal text-emerald-400">
                       {item.suffix}
                     </span>
                   </div>
-                  <p className="mt-2 text-[11px] text-zinc-500">{item.meta}</p>
+                  <p className="mt-2 text-[11px] text-zinc-500 dark:text-zinc-500">{item.meta}</p>
                 </motion.div>
               </BlurFade>
             ))}
@@ -237,10 +237,10 @@ export function HomeOrchestrator() {
           <section id="layers" className="scroll-mt-20 pt-8 pb-14">
             <BlurFade delay={0.08} inView>
               <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-                <h2 className="text-xs uppercase tracking-widest text-zinc-400">
+                <h2 className="text-xs uppercase tracking-widest text-zinc-400 dark:text-zinc-400">
                   Architecture // 5-Layer Pipeline
                 </h2>
-                <span className="text-xs text-zinc-500">
+                <span className="text-xs text-zinc-500 dark:text-zinc-500">
                   Locked console at /dashboard
                 </span>
               </div>
@@ -254,7 +254,7 @@ export function HomeOrchestrator() {
                     <motion.div
                       whileHover={{ y: -3 }}
                       transition={{ type: "spring", stiffness: 360, damping: 28 }}
-                      className="h-full rounded-xl border border-zinc-800/90 bg-zinc-900/50 p-5 transition-colors hover:border-emerald-500/40"
+                      className="h-full rounded-xl border border-zinc-800/90 dark:border-zinc-800/90 bg-zinc-900/50 dark:bg-zinc-900/50 p-5 transition-colors hover:border-emerald-500/40"
                     >
                       <div className="flex items-center justify-between">
                         <span
@@ -262,12 +262,12 @@ export function HomeOrchestrator() {
                         >
                           {layer.step}
                         </span>
-                        <Icon className="h-4 w-4 text-zinc-400" />
+                        <Icon className="h-4 w-4 text-zinc-400 dark:text-zinc-400" />
                       </div>
-                      <h3 className="mt-3 text-sm font-semibold text-zinc-100">
+                      <h3 className="mt-3 text-sm font-semibold text-zinc-100 dark:text-zinc-100">
                         {layer.name}
                       </h3>
-                      <p className="mt-1.5 text-xs leading-relaxed text-zinc-400">
+                      <p className="mt-1.5 text-xs leading-relaxed text-zinc-400 dark:text-zinc-400">
                         {layer.detail}
                       </p>
                     </motion.div>

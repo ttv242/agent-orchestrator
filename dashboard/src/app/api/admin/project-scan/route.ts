@@ -1,32 +1,17 @@
 import axios, { AxiosError } from 'axios';
 import { NextRequest, NextResponse } from 'next/server';
-
-function normalizeRole(raw?: string | null): string {
-  const normalized = (raw || '').trim().toUpperCase();
-  return normalized === 'SUPERADMIN' ? 'SUPER_ADMIN' : normalized;
-}
+import { authorizeSuperAdminRequest } from '@/lib/auth-session';
 
 export async function GET(req: NextRequest) {
-  const roleHeader = req.headers.get('x-user-role');
-  const roleCookie = req.cookies.get('user_role')?.value || req.cookies.get('role')?.value;
-  const role = normalizeRole(roleHeader || roleCookie);
-
-  if (role !== 'SUPER_ADMIN') {
+  const auth = authorizeSuperAdminRequest(req);
+  if (!auth.ok) {
     return NextResponse.json(
-      {
-        error: 'Truy cập bị từ chối',
-        detail: 'Yêu cầu chính xác quyền SUPER_ADMIN để thực hiện quét toàn bộ đa tầng dự án.',
-      },
-      { status: 403 },
+      { error: auth.error, code: auth.code, detail: auth.error },
+      { status: auth.status },
     );
   }
 
-  const email = (
-    req.headers.get('x-user-email') ||
-    req.cookies.get('user_email')?.value ||
-    'super-admin'
-  ).trim();
-
+  const email = (auth.actor.email || 'super-admin').trim();
   const internalToken = (
     req.headers.get('x-internal-token') ||
     process.env.ORCHESTRATOR_INTERNAL_TOKEN ||
@@ -41,7 +26,7 @@ export async function GET(req: NextRequest) {
   try {
     const upstream = await axios.get(`${baseUrl.replace(/\/+$/, '')}/admin/project-scan`, {
       headers: {
-        'x-user-role': role,
+        'x-user-role': auth.actor.role,
         'x-user-email': email,
         'x-internal-token': internalToken,
       },

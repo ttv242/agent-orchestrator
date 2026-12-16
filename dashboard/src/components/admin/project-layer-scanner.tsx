@@ -158,9 +158,9 @@ function renderProgressBar(state: ActionProgressState, accentClass = "bg-amber-4
     ? "border-rose-500/40 bg-rose-950/25 shadow-[0_0_24px_-10px_rgba(244,63,94,0.45)]"
     : isDone
       ? isEmeraldAccent
-        ? "border-emerald-500/35 bg-zinc-900/80 shadow-[0_0_26px_-12px_rgba(16,185,129,0.5)]"
-        : "border-amber-500/35 bg-zinc-900/80 shadow-[0_0_26px_-12px_rgba(245,158,11,0.45)]"
-      : "border-cyan-500/30 bg-zinc-900/75 shadow-[0_0_28px_-10px_rgba(34,211,238,0.42)]";
+        ? "border-emerald-500/35 bg-zinc-900/80 dark:bg-zinc-900/80 shadow-[0_0_26px_-12px_rgba(16,185,129,0.5)]"
+        : "border-amber-500/35 bg-zinc-900/80 dark:bg-zinc-900/80 shadow-[0_0_26px_-12px_rgba(245,158,11,0.45)]"
+      : "border-cyan-500/30 bg-zinc-900/75 dark:bg-zinc-900/75 shadow-[0_0_28px_-10px_rgba(34,211,238,0.42)]";
 
   const phaseBadge = isError
     ? "ERROR"
@@ -227,7 +227,7 @@ function renderProgressBar(state: ActionProgressState, accentClass = "bg-amber-4
 
       <div className="relative min-w-0 flex-1 space-y-1">
         <div className="flex flex-wrap items-center justify-between gap-1.5">
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-zinc-700/70 bg-zinc-950/75 px-2 py-0.5 font-mono text-[10px] font-semibold tracking-wider text-zinc-300">
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-zinc-700/70 dark:border-zinc-700/70 bg-zinc-950/75 dark:bg-zinc-950/75 px-2 py-0.5 font-mono text-[10px] font-semibold tracking-wider text-zinc-300 dark:text-zinc-300">
             <span
               className={`h-1.5 w-1.5 rounded-full ${
                 isError
@@ -239,12 +239,12 @@ function renderProgressBar(state: ActionProgressState, accentClass = "bg-amber-4
             />
             {phaseBadge}
           </span>
-          <span className="font-mono text-[11px] font-semibold tabular-nums text-zinc-400">
+          <span className="font-mono text-[11px] font-semibold tabular-nums text-zinc-400 dark:text-zinc-400">
             {pct}%
           </span>
         </div>
 
-        <p className="break-words text-xs font-medium leading-snug text-zinc-100 sm:text-[13px]">
+        <p className="break-words text-xs font-medium leading-snug text-zinc-100 dark:text-zinc-100 sm:text-[13px]">
           {state.label}
         </p>
       </div>
@@ -573,7 +573,7 @@ export function ProjectLayerScanner({ userRole, userEmail }: ProjectLayerScanner
   };
 
   return (
-    <section className="rounded-xl border border-neutral-800 bg-neutral-950/80 p-4 text-neutral-100 space-y-4">
+    <section className="rounded-xl border border-neutral-800 dark:border-neutral-800 bg-neutral-950/80 dark:bg-neutral-950/80 p-4 text-neutral-100 dark:text-neutral-100 space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <p className="text-xs uppercase tracking-wider text-amber-400">
@@ -588,7 +588,7 @@ export function ProjectLayerScanner({ userRole, userEmail }: ProjectLayerScanner
             type="button"
             onClick={handleRunScan}
             disabled={loading}
-            className="rounded-lg bg-amber-500 px-3.5 py-2 text-xs font-semibold text-neutral-950 hover:bg-amber-400 disabled:opacity-50"
+            className="rounded-lg bg-amber-500 px-3.5 py-2 text-xs font-semibold text-neutral-950 dark:text-neutral-950 hover:bg-amber-400 disabled:opacity-50"
           >
             {loading ? 'Đang quét các tầng...' : 'Scan All Project Layers'}
           </button>
@@ -596,7 +596,7 @@ export function ProjectLayerScanner({ userRole, userEmail }: ProjectLayerScanner
             type="button"
             onClick={handleRunAiReview}
             disabled={aiLoading}
-            className="rounded-lg border border-amber-400/50 bg-neutral-900 px-3.5 py-2 text-xs font-semibold text-amber-300 hover:bg-neutral-800 disabled:opacity-50"
+            className="rounded-lg border border-amber-400/50 bg-neutral-900 dark:bg-neutral-900 px-3.5 py-2 text-xs font-semibold text-amber-300 hover:bg-neutral-800 dark:bg-neutral-800 disabled:opacity-50"
           >
             {aiLoading ? 'Đang phân tích AI...' : 'Run AI Deep Review'}
           </button>
@@ -604,7 +604,7 @@ export function ProjectLayerScanner({ userRole, userEmail }: ProjectLayerScanner
             type="button"
             onClick={handleCreatePlan}
             disabled={planLoading}
-            className="rounded-lg border border-emerald-400/50 bg-neutral-900 px-3.5 py-2 text-xs font-semibold text-emerald-300 hover:bg-neutral-800 disabled:opacity-50"
+            className="rounded-lg border border-emerald-400/50 bg-neutral-900 dark:bg-neutral-900 px-3.5 py-2 text-xs font-semibold text-emerald-300 hover:bg-neutral-800 dark:bg-neutral-800 disabled:opacity-50"
           >
             {planLoading ? 'Đang lập kế hoạch...' : 'Tạo AI Plan'}
           </button>
@@ -621,7 +621,7 @@ export function ProjectLayerScanner({ userRole, userEmail }: ProjectLayerScanner
           value={planGoal}
           onChange={(e) => setPlanGoal(e.target.value)}
           placeholder="Mục tiêu AI lập plan (để trống để tự phân tích các điểm ưu tiên từ scan/review)..."
-          className="flex-1 rounded-lg border border-neutral-800 bg-neutral-900/70 px-3 py-2 text-neutral-100 placeholder:text-neutral-500 focus:border-emerald-500/60 focus:outline-none"
+          className="flex-1 rounded-lg border border-neutral-800 dark:border-neutral-800 bg-neutral-900/70 dark:bg-neutral-900/70 px-3 py-2 text-neutral-100 dark:text-neutral-100 placeholder:text-neutral-500 dark:text-neutral-500 focus:border-emerald-500/60 focus:outline-none"
         />
       </div>
 
@@ -637,24 +637,24 @@ export function ProjectLayerScanner({ userRole, userEmail }: ProjectLayerScanner
       {report && (
         <div className="space-y-4">
           <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 text-xs">
-            <div className="rounded-lg border border-neutral-800 bg-neutral-900/70 p-2.5">
-              <div className="text-neutral-400">Scanned At</div>
+            <div className="rounded-lg border border-neutral-800 dark:border-neutral-800 bg-neutral-900/70 dark:bg-neutral-900/70 p-2.5">
+              <div className="text-neutral-400 dark:text-neutral-400">Scanned At</div>
               <div className="font-mono mt-0.5 truncate">{report.scannedAt}</div>
             </div>
-            <div className="rounded-lg border border-neutral-800 bg-neutral-900/70 p-2.5">
-              <div className="text-neutral-400">Role</div>
+            <div className="rounded-lg border border-neutral-800 dark:border-neutral-800 bg-neutral-900/70 dark:bg-neutral-900/70 p-2.5">
+              <div className="text-neutral-400 dark:text-neutral-400">Role</div>
               <div className="font-semibold text-amber-300 mt-0.5">{report.role}</div>
             </div>
-            <div className="rounded-lg border border-neutral-800 bg-neutral-900/70 p-2.5">
-              <div className="text-neutral-400">Layers Scanned</div>
+            <div className="rounded-lg border border-neutral-800 dark:border-neutral-800 bg-neutral-900/70 dark:bg-neutral-900/70 p-2.5">
+              <div className="text-neutral-400 dark:text-neutral-400">Layers Scanned</div>
               <div className="font-semibold mt-0.5">{report.layers.length}</div>
             </div>
-            <div className="rounded-lg border border-neutral-800 bg-neutral-900/70 p-2.5">
-              <div className="text-neutral-400">Safe Files Indexed</div>
+            <div className="rounded-lg border border-neutral-800 dark:border-neutral-800 bg-neutral-900/70 dark:bg-neutral-900/70 p-2.5">
+              <div className="text-neutral-400 dark:text-neutral-400">Safe Files Indexed</div>
               <div className="font-semibold mt-0.5">{report.totalFilesScanned}</div>
             </div>
-            <div className="rounded-lg border border-neutral-800 bg-neutral-900/70 p-2.5">
-              <div className="text-neutral-400">Inspected Lines</div>
+            <div className="rounded-lg border border-neutral-800 dark:border-neutral-800 bg-neutral-900/70 dark:bg-neutral-900/70 p-2.5">
+              <div className="text-neutral-400 dark:text-neutral-400">Inspected Lines</div>
               <div className="font-semibold text-emerald-300 mt-0.5">
                 {report.stats?.totalLines ?? 0}
               </div>
@@ -663,24 +663,24 @@ export function ProjectLayerScanner({ userRole, userEmail }: ProjectLayerScanner
 
           {report.stats && (
             <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
-              <div className="rounded-lg border border-neutral-800 bg-neutral-900/50 p-3 space-y-1.5">
-                <div className="font-semibold text-neutral-200">Files by Extension</div>
+              <div className="rounded-lg border border-neutral-800 dark:border-neutral-800 bg-neutral-900/50 dark:bg-neutral-900/50 p-3 space-y-1.5">
+                <div className="font-semibold text-neutral-200 dark:text-neutral-200">Files by Extension</div>
                 {Object.entries(report.stats.byExtension).map(([ext, count]) => (
-                  <div key={ext} className="flex justify-between text-neutral-300 font-mono">
+                  <div key={ext} className="flex justify-between text-neutral-300 dark:text-neutral-300 font-mono">
                     <span>{ext}</span>
                     <span>{count}</span>
                   </div>
                 ))}
               </div>
 
-              <div className="rounded-lg border border-neutral-800 bg-neutral-900/50 p-3 space-y-1.5">
-                <div className="font-semibold text-neutral-200">Routes &amp; Controllers</div>
-                <p className="text-neutral-400">
+              <div className="rounded-lg border border-neutral-800 dark:border-neutral-800 bg-neutral-900/50 dark:bg-neutral-900/50 p-3 space-y-1.5">
+                <div className="font-semibold text-neutral-200 dark:text-neutral-200">Routes &amp; Controllers</div>
+                <p className="text-neutral-400 dark:text-neutral-400">
                   Controllers: {report.stats.symbols.nestControllers.length} • Routes:{' '}
                   {report.stats.symbols.httpRoutes.length + report.stats.symbols.nextRoutes.length}
                 </p>
                 {report.stats.symbols.httpRoutes.slice(0, 5).map((r, i) => (
-                  <p key={i} className="font-mono text-[11px] text-neutral-300 truncate">
+                  <p key={i} className="font-mono text-[11px] text-neutral-300 dark:text-neutral-300 truncate">
                     {r}
                   </p>
                 ))}
@@ -691,9 +691,9 @@ export function ProjectLayerScanner({ userRole, userEmail }: ProjectLayerScanner
                 ))}
               </div>
 
-              <div className="rounded-lg border border-neutral-800 bg-neutral-900/50 p-3 space-y-1.5">
-                <div className="font-semibold text-neutral-200">Env Keys &amp; Static Notes</div>
-                <p className="font-mono text-[11px] text-neutral-300 break-words">
+              <div className="rounded-lg border border-neutral-800 dark:border-neutral-800 bg-neutral-900/50 dark:bg-neutral-900/50 p-3 space-y-1.5">
+                <div className="font-semibold text-neutral-200 dark:text-neutral-200">Env Keys &amp; Static Notes</div>
+                <p className="font-mono text-[11px] text-neutral-300 dark:text-neutral-300 break-words">
                   {report.stats.envKeys.slice(0, 14).join(', ') || 'No process.env keys matched'}
                 </p>
                 {report.stats.staticFindings.slice(0, 4).map((f, i) => (
@@ -706,18 +706,18 @@ export function ProjectLayerScanner({ userRole, userEmail }: ProjectLayerScanner
           )}
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
-            <div className="rounded-lg border border-neutral-800 bg-neutral-900/50 p-3 space-y-1.5">
-              <div className="font-semibold text-neutral-200">Context Analysis</div>
+            <div className="rounded-lg border border-neutral-800 dark:border-neutral-800 bg-neutral-900/50 dark:bg-neutral-900/50 p-3 space-y-1.5">
+              <div className="font-semibold text-neutral-200 dark:text-neutral-200">Context Analysis</div>
               {report.contextSummary.analysisNotes.map((note, idx) => (
-                <p key={idx} className="text-neutral-300">
+                <p key={idx} className="text-neutral-300 dark:text-neutral-300">
                   • {note}
                 </p>
               ))}
             </div>
-            <div className="rounded-lg border border-neutral-800 bg-neutral-900/50 p-3 space-y-1.5">
-              <div className="font-semibold text-neutral-200">Architecture Recommendations</div>
+            <div className="rounded-lg border border-neutral-800 dark:border-neutral-800 bg-neutral-900/50 dark:bg-neutral-900/50 p-3 space-y-1.5">
+              <div className="font-semibold text-neutral-200 dark:text-neutral-200">Architecture Recommendations</div>
               {report.contextSummary.recommendations.map((rec, idx) => (
-                <p key={idx} className="text-neutral-300">
+                <p key={idx} className="text-neutral-300 dark:text-neutral-300">
                   • {rec}
                 </p>
               ))}
@@ -728,17 +728,17 @@ export function ProjectLayerScanner({ userRole, userEmail }: ProjectLayerScanner
             {report.layers.map((item) => (
               <div
                 key={item.layer}
-                className="rounded-lg border border-neutral-800 bg-neutral-900/60 p-3 space-y-1.5"
+                className="rounded-lg border border-neutral-800 dark:border-neutral-800 bg-neutral-900/60 dark:bg-neutral-900/60 p-3 space-y-1.5"
               >
                 <div className="flex items-center justify-between gap-2">
-                  <span className="font-semibold text-neutral-100">{item.layer}</span>
-                  <span className="rounded bg-neutral-800 px-1.5 py-0.5 font-mono text-[11px] text-neutral-300">
+                  <span className="font-semibold text-neutral-100 dark:text-neutral-100">{item.layer}</span>
+                  <span className="rounded bg-neutral-800 dark:bg-neutral-800 px-1.5 py-0.5 font-mono text-[11px] text-neutral-300 dark:text-neutral-300">
                     {item.exists ? `${item.fileCount} files` : 'missing'}
                   </span>
                 </div>
-                <div className="font-mono text-[11px] text-neutral-400 truncate">{item.path}</div>
+                <div className="font-mono text-[11px] text-neutral-400 dark:text-neutral-400 truncate">{item.path}</div>
                 {item.keyFindings.map((f, i) => (
-                  <p key={i} className="text-neutral-300">
+                  <p key={i} className="text-neutral-300 dark:text-neutral-300">
                     {f}
                   </p>
                 ))}
@@ -756,34 +756,34 @@ export function ProjectLayerScanner({ userRole, userEmail }: ProjectLayerScanner
       )}
 
       {aiReview && (
-        <div className="rounded-lg border border-amber-500/30 bg-neutral-900/70 p-3.5 space-y-3 text-xs">
+        <div className="rounded-lg border border-amber-500/30 bg-neutral-900/70 dark:bg-neutral-900/70 p-3.5 space-y-3 text-xs">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="font-semibold text-amber-300">
               AI Deep Context Review ({aiReview.model})
             </div>
               <span className="rounded bg-emerald-500/15 px-2 py-0.5 font-mono text-[11px] text-emerald-300">LLM Response · 100%</span>
-            <div className="font-mono text-[11px] text-neutral-400">{aiReview.reviewedAt}</div>
+            <div className="font-mono text-[11px] text-neutral-400 dark:text-neutral-400">{aiReview.reviewedAt}</div>
           </div>
-          <p className="text-neutral-200 leading-relaxed">{aiReview.summary}</p>
+          <p className="text-neutral-200 dark:text-neutral-200 leading-relaxed">{aiReview.summary}</p>
           {aiReview.findings.length > 0 && (
             <div className="space-y-2">
               {aiReview.findings.map((item, idx) => (
                 <div
                   key={idx}
-                  className="rounded border border-neutral-800 bg-neutral-950/70 p-2.5 space-y-1"
+                  className="rounded border border-neutral-800 dark:border-neutral-800 bg-neutral-950/70 dark:bg-neutral-950/70 p-2.5 space-y-1"
                 >
                   <div className="flex items-center gap-2">
                     <span className="rounded bg-amber-500/20 px-1.5 py-0.5 font-mono text-[10px] text-amber-300">
                       {item.severity}
                     </span>
-                    <span className="font-semibold text-neutral-100">{item.category}</span>
+                    <span className="font-semibold text-neutral-100 dark:text-neutral-100">{item.category}</span>
                     {item.file && (
-                      <span className="font-mono text-[11px] text-neutral-400 truncate">
+                      <span className="font-mono text-[11px] text-neutral-400 dark:text-neutral-400 truncate">
                         {item.file}
                       </span>
                     )}
                   </div>
-                  <p className="text-neutral-300">{item.detail}</p>
+                  <p className="text-neutral-300 dark:text-neutral-300">{item.detail}</p>
                   <p className="text-emerald-300/90">Action: {item.action}</p>
                 </div>
               ))}
@@ -800,7 +800,7 @@ export function ProjectLayerScanner({ userRole, userEmail }: ProjectLayerScanner
       )}
 
       {aiPlan && (
-        <div className="rounded-lg border border-emerald-500/35 bg-neutral-900/70 p-3.5 space-y-3 text-xs">
+        <div className="rounded-lg border border-emerald-500/35 bg-neutral-900/70 dark:bg-neutral-900/70 p-3.5 space-y-3 text-xs">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-2">
               <span className="font-semibold text-emerald-300">
@@ -810,23 +810,23 @@ export function ProjectLayerScanner({ userRole, userEmail }: ProjectLayerScanner
               <span className="rounded bg-emerald-500/15 px-2 py-0.5 font-mono text-[11px] text-emerald-200">
                 {aiPlan.branchName}
               </span>
-              <span className="rounded bg-neutral-800 px-2 py-0.5 font-mono text-[11px] text-amber-300">
+              <span className="rounded bg-neutral-800 dark:bg-neutral-800 px-2 py-0.5 font-mono text-[11px] text-amber-300">
                 Risk: {aiPlan.riskLevel}
               </span>
             </div>
-            <div className="font-mono text-[11px] text-neutral-400">{aiPlan.plannedAt}</div>
+            <div className="font-mono text-[11px] text-neutral-400 dark:text-neutral-400">{aiPlan.plannedAt}</div>
           </div>
 
-          <p className="text-neutral-200 leading-relaxed">{aiPlan.summary}</p>
+          <p className="text-neutral-200 dark:text-neutral-200 leading-relaxed">{aiPlan.summary}</p>
 
           {aiPlan.targetFiles.length > 0 && (
             <div className="space-y-1">
-              <div className="font-semibold text-neutral-200">Target Files</div>
+              <div className="font-semibold text-neutral-200 dark:text-neutral-200">Target Files</div>
               <div className="flex flex-wrap gap-1.5">
                 {aiPlan.targetFiles.map((file, i) => (
                   <span
                     key={i}
-                    className="rounded border border-neutral-800 bg-neutral-950/80 px-2 py-0.5 font-mono text-[11px] text-neutral-300"
+                    className="rounded border border-neutral-800 dark:border-neutral-800 bg-neutral-950/80 dark:bg-neutral-950/80 px-2 py-0.5 font-mono text-[11px] text-neutral-300 dark:text-neutral-300"
                   >
                     {file}
                   </span>
@@ -837,18 +837,18 @@ export function ProjectLayerScanner({ userRole, userEmail }: ProjectLayerScanner
 
           {aiPlan.steps.length > 0 && (
             <div className="space-y-2">
-              <div className="font-semibold text-neutral-200">Implementation Steps</div>
+              <div className="font-semibold text-neutral-200 dark:text-neutral-200">Implementation Steps</div>
               {aiPlan.steps.map((step, idx) => (
                 <div
                   key={idx}
-                  className="rounded border border-neutral-800 bg-neutral-950/70 p-2.5 space-y-1"
+                  className="rounded border border-neutral-800 dark:border-neutral-800 bg-neutral-950/70 dark:bg-neutral-950/70 p-2.5 space-y-1"
                 >
-                  <div className="font-semibold text-neutral-100">
+                  <div className="font-semibold text-neutral-100 dark:text-neutral-100">
                     {step.order}. {step.title}
                   </div>
-                  <p className="text-neutral-300">{step.description}</p>
+                  <p className="text-neutral-300 dark:text-neutral-300">{step.description}</p>
                   {step.targetFiles?.length > 0 && (
-                    <p className="font-mono text-[11px] text-neutral-400">
+                    <p className="font-mono text-[11px] text-neutral-400 dark:text-neutral-400">
                       Files: {step.targetFiles.join(', ')}
                     </p>
                   )}
@@ -859,7 +859,7 @@ export function ProjectLayerScanner({ userRole, userEmail }: ProjectLayerScanner
 
           {aiPlan.verificationChecks.length > 0 && (
             <div className="space-y-1">
-              <div className="font-semibold text-neutral-200">Verification Checks</div>
+              <div className="font-semibold text-neutral-200 dark:text-neutral-200">Verification Checks</div>
               {aiPlan.verificationChecks.map((chk, idx) => (
                 <p key={idx} className="text-emerald-300/90">
                   • {chk}
@@ -868,9 +868,9 @@ export function ProjectLayerScanner({ userRole, userEmail }: ProjectLayerScanner
             </div>
           )}
 
-          <div className="mt-3 rounded-lg border border-neutral-800 bg-neutral-950/80 p-3 space-y-2.5">
+          <div className="mt-3 rounded-lg border border-neutral-800 dark:border-neutral-800 bg-neutral-950/80 dark:bg-neutral-950/80 p-3 space-y-2.5">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex flex-wrap items-center gap-4 text-[11px] text-neutral-300">
+              <div className="flex flex-wrap items-center gap-4 text-[11px] text-neutral-300 dark:text-neutral-300">
                 <label className="inline-flex items-center gap-1.5 cursor-pointer">
                   <input
                     type="checkbox"
@@ -909,7 +909,7 @@ export function ProjectLayerScanner({ userRole, userEmail }: ProjectLayerScanner
 
             {execJob && (
               <div className="space-y-2 text-[11px]">
-                <div className="flex flex-wrap items-center justify-between gap-2 text-neutral-300">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-neutral-300 dark:text-neutral-300">
                   <span>
                     Job <strong className="font-mono text-white">{execJob.jobId}</strong> · Nhánh{' '}
                     <strong className="font-mono text-emerald-300">{execJob.branchName}</strong>
@@ -933,7 +933,7 @@ export function ProjectLayerScanner({ userRole, userEmail }: ProjectLayerScanner
                   </div>
                 )}
 
-                <pre className="max-h-52 overflow-y-auto rounded bg-black/75 p-2 font-mono text-[11px] leading-relaxed text-neutral-200 whitespace-pre-wrap">
+                <pre className="max-h-52 overflow-y-auto rounded bg-black/75 p-2 font-mono text-[11px] leading-relaxed text-neutral-200 dark:text-neutral-200 whitespace-pre-wrap">
                   {(execJob.logTail && execJob.logTail.length > 0
                     ? execJob.logTail
                     : ['Đang chờ log từ runner...']

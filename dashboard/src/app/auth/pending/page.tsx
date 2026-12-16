@@ -1,66 +1,33 @@
-'use client';
+"use client";
 
-import { useEffect, useState } from 'react';
+import React from "react";
+import Link from "next/link";
+import { Clock } from "lucide-react";
+import { useI18n } from "@/components/i18n-provider";
 
-export default function PendingApprovalPage() {
-  const [message, setMessage] = useState(
-    'Đang gửi yêu cầu tới Super Admin... Vui lòng giữ nguyên màn hình, bạn không cần làm gì.',
-  );
-
-  useEffect(() => {
-    let active = true;
-
-    const pollStatus = async () => {
-      try {
-        const res = await fetch('/api/auth/approval/status', { cache: 'no-store' });
-        if (!active) return;
-
-        if (res.status === 404) {
-          window.location.replace('/?authError=missing_ticket');
-          return;
-        }
-
-        const data = await res.json();
-        if (!active) return;
-
-        if (data.status === 'approved' && data.redirectTo) {
-          setMessage('Super Admin đã chấp nhận! Đang tự động đưa bạn vào Dashboard...');
-          window.location.replace(data.redirectTo);
-          return;
-        }
-
-        if (data.status === 'blacklisted' || data.status === 'expired') {
-          setMessage('Yêu cầu không được chấp nhận. Đang chuyển hướng...');
-          window.location.replace(data.redirectTo || '/?authError=blacklisted');
-          return;
-        }
-
-        setMessage(
-          'Đang đợi Super Admin phê duyệt qua email... Bạn không cần thao tác gì, hệ thống sẽ tự chuyển trang ngay khi có phản hồi.',
-        );
-      } catch {
-        // retry on next tick
-      }
-    };
-
-    pollStatus();
-    const timer = setInterval(pollStatus, 2000);
-
-    return () => {
-      active = false;
-      clearInterval(timer);
-    };
-  }, []);
+export default function AuthPendingPage() {
+  const { dict: t } = useI18n();
 
   return (
-    <main className="min-h-screen bg-slate-950 text-slate-100 flex items-center justify-center p-6">
-      <div className="max-w-md w-full rounded-2xl border border-slate-800 bg-slate-900/90 p-8 text-center shadow-2xl">
-        <div className="mx-auto mb-5 h-12 w-12 rounded-full border-4 border-sky-400/30 border-t-sky-400 animate-spin" />
-        <h1 className="text-xl font-semibold tracking-tight">Đang chờ Super Admin phê duyệt</h1>
-        <p className="mt-3 text-sm text-slate-300 leading-relaxed">{message}</p>
-        <p className="mt-5 text-xs text-slate-500">
-          Trạng thái tự động đồng bộ mỗi 2 giây • Không cần tải lại trang
+    <main className="flex min-h-screen items-center justify-center bg-zinc-950 dark:bg-zinc-950 px-4 text-zinc-100 dark:text-zinc-100">
+      <div className="w-full max-w-md rounded-2xl border border-amber-500/30 bg-zinc-900/90 dark:bg-zinc-900/90 p-6 text-center shadow-2xl">
+        <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full border border-amber-400/35 bg-amber-500/15 text-amber-300">
+          <Clock className="h-6 w-6" />
+        </div>
+        <h1 className="font-mono text-lg font-semibold tracking-tight text-white">
+          {t.pendingTitle}
+        </h1>
+        <p className="mt-2 text-xs leading-relaxed text-zinc-400 dark:text-zinc-400">
+          {t.pendingDesc}
         </p>
+        <div className="mt-6 flex items-center justify-center gap-3">
+          <Link
+            href="/"
+            className="rounded-xl border border-zinc-700 dark:border-zinc-700 bg-zinc-800 dark:bg-zinc-800 px-4 py-2 font-mono text-xs text-zinc-200 dark:text-zinc-200 hover:bg-zinc-700 dark:bg-zinc-700"
+          >
+            {t.homeBtn}
+          </Link>
+        </div>
       </div>
     </main>
   );

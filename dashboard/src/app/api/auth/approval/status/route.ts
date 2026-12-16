@@ -45,7 +45,7 @@ export async function GET() {
         redirectTo: '/dashboard',
       });
       response.cookies.delete('orch_pending_ticket');
-      response.cookies.set('orch_sessionn', userId || 'authenticated-operator', {
+      response.cookies.set('orch_session', userId || 'authenticated-operator', {
         httpOnly: true,
         sameSite: 'lax',
         secure: true,

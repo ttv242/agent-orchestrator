@@ -91,7 +91,7 @@ export default function SolutionPage() {
   const { dict, locale } = useI18n();
 
   return (
-    <div className="relative min-h-screen bg-zinc-950 font-mono text-zinc-100 overflow-x-hidden selection:bg-emerald-500/30 selection:text-emerald-200">
+    <div className="relative min-h-screen bg-zinc-950 dark:bg-zinc-950 font-mono text-zinc-100 dark:text-zinc-100 overflow-x-hidden selection:bg-emerald-500/30 selection:text-emerald-200">
       <div className="fixed right-4 top-4 z-40">
         <LanguageSwitcher />
       </div>
@@ -110,12 +110,12 @@ export default function SolutionPage() {
           initial={{ opacity: 0, y: -10 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
-          className="flex flex-wrap items-center justify-between gap-4 border-b border-zinc-800/90 pb-5 pr-28 sm:pr-32"
+          className="flex flex-wrap items-center justify-between gap-4 border-b border-zinc-800/90 dark:border-zinc-800/90 pb-5 pr-28 sm:pr-32"
         >
           <div className="flex items-center gap-3">
             <Link
               href="/"
-              className="inline-flex items-center gap-1.5 rounded-md border border-zinc-800 bg-zinc-900/80 px-3 py-1.5 text-xs text-zinc-300 transition hover:border-emerald-500/40 hover:text-emerald-300"
+              className="inline-flex items-center gap-1.5 rounded-md border border-zinc-800 dark:border-zinc-800 bg-zinc-900/80 dark:bg-zinc-900/80 px-3 py-1.5 text-xs text-zinc-300 dark:text-zinc-300 transition hover:border-emerald-500/40 hover:text-emerald-300"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
               {locale === "vi" ? "Trang chủ" : "Home"}
@@ -124,7 +124,7 @@ export default function SolutionPage() {
               <p className="text-[11px] tracking-widest text-emerald-400">
                 SOLUTION ARCHITECTURE // MULTI-AGENT WORKFLOWS
               </p>
-              <p className="text-xs text-zinc-400">
+              <p className="text-xs text-zinc-400 dark:text-zinc-400">
                 {locale === "vi"
                   ? "Giải pháp điều phối tác tử AI, định tuyến LLM và giám sát tiến độ thực"
                   : "Orchestrated AI task execution, LLM routing, and honest real-time telemetry"}
@@ -155,7 +155,7 @@ export default function SolutionPage() {
                 ? "Giải pháp điều phối AI tin cậy cho vận hành kỹ thuật"
                 : "Predictable AI orchestration built for technical operations"}
             </h1>
-            <p className="mt-4 max-w-2xl text-sm leading-relaxed text-zinc-400 sm:text-base">
+            <p className="mt-4 max-w-2xl text-sm leading-relaxed text-zinc-400 dark:text-zinc-400 sm:text-base">
               {locale === "vi"
                 ? "Kết hợp lớp định tuyến mô hình, kiểm soát phiên truy cập và theo dõi tiến độ từng tác vụ giúp đội vận hành kiểm soát luồng AI rõ ràng thay vì hộp đen."
                 : "Combine model routing, strict session boundaries, and step-level task telemetry so teams can observe and control AI execution with clarity."}
@@ -168,12 +168,12 @@ export default function SolutionPage() {
                 <motion.div
                   whileHover={{ y: -2 }}
                   transition={{ duration: 0.2 }}
-                  className="rounded-xl border border-zinc-800/90 bg-zinc-900/60 p-4 backdrop-blur-sm"
+                  className="rounded-xl border border-zinc-800/90 dark:border-zinc-800/90 bg-zinc-900/60 dark:bg-zinc-900/60 p-4 backdrop-blur-sm"
                 >
-                  <p className="text-[11px] tracking-wider text-zinc-400">{stat.label}</p>
+                  <p className="text-[11px] tracking-wider text-zinc-400 dark:text-zinc-400">{stat.label}</p>
                   <p className="mt-2 text-2xl font-semibold text-emerald-300">
                     <NumberTicker value={stat.value} />
-                    <span className="text-sm font-normal text-zinc-400">{stat.suffix}</span>
+                    <span className="text-sm font-normal text-zinc-400 dark:text-zinc-400">{stat.suffix}</span>
                   </p>
                 </motion.div>
               </BlurFade>
@@ -196,7 +196,7 @@ export default function SolutionPage() {
                   <motion.article
                     whileHover={{ y: -3 }}
                     transition={{ type: "spring", stiffness: 360, damping: 28 }}
-                    className="flex h-full flex-col justify-between rounded-2xl border border-zinc-800/90 bg-zinc-900/55 p-5 transition-colors hover:border-emerald-500/35"
+                    className="flex h-full flex-col justify-between rounded-2xl border border-zinc-800/90 dark:border-zinc-800/90 bg-zinc-900/55 dark:bg-zinc-900/55 p-5 transition-colors hover:border-emerald-500/35"
                   >
                     <div>
                       <div className="flex items-center justify-between">
@@ -206,12 +206,12 @@ export default function SolutionPage() {
                         <Icon className="h-4 w-4 text-emerald-400" />
                       </div>
                       <h3 className="mt-4 text-base font-semibold text-white">{pillar.title}</h3>
-                      <p className="mt-2 text-xs leading-relaxed text-zinc-400">
+                      <p className="mt-2 text-xs leading-relaxed text-zinc-400 dark:text-zinc-400">
                         {pillar.summary}
                       </p>
                     </div>
 
-                    <ul className="mt-5 space-y-2 border-t border-zinc-800/80 pt-4 text-xs text-zinc-300">
+                    <ul className="mt-5 space-y-2 border-t border-zinc-800/80 dark:border-zinc-800/80 pt-4 text-xs text-zinc-300 dark:text-zinc-300">
                       {pillar.points.map((pt) => (
                         <li key={pt} className="flex items-start gap-2">
                           <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-400" />
@@ -238,13 +238,13 @@ export default function SolutionPage() {
               const Icon = step.icon;
               return (
                 <BlurFade key={step.phase} delay={0.14 + idx * 0.07} inView>
-                  <div className="rounded-xl border border-zinc-800/80 bg-zinc-950/80 p-4">
+                  <div className="rounded-xl border border-zinc-800/80 dark:border-zinc-800/80 bg-zinc-950/80 dark:bg-zinc-950/80 p-4">
                     <div className="flex items-center justify-between text-[11px] text-cyan-300">
                       <span>{step.phase}</span>
                       <Icon className="h-4 w-4 text-cyan-400" />
                     </div>
                     <h3 className="mt-2 text-sm font-semibold text-white">{step.name}</h3>
-                    <p className="mt-1.5 text-xs leading-relaxed text-zinc-400">{step.desc}</p>
+                    <p className="mt-1.5 text-xs leading-relaxed text-zinc-400 dark:text-zinc-400">{step.desc}</p>
                   </div>
                 </BlurFade>
               );
