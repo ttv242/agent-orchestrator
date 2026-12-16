@@ -6,6 +6,7 @@ import { LanguageSwitcher } from "@/components/language-switcher";
 import { useI18n } from "@/components/i18n-provider";
 import React, { useEffect, useRef, useState } from "react";
 import { ProjectLayerScanner } from './admin/project-layer-scanner';
+import { WindowsFileExplorer } from "@/components/admin/windows-file-explorer";
 import { AnimatePresence, motion, MotionConfig } from "motion/react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -28,7 +29,7 @@ import {
   Terminal as TerminalIcon,
   X,
   Home,
-} from "lucide-react";
+ Folder } from "lucide-react";
 import { BlurFade } from "@/components/ui/blur-fade";
 import { NumberTicker } from "@/components/ui/number-ticker";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
@@ -47,7 +48,7 @@ import {
 
 export type { UserInfo };
 
-type NavSection = "console" | "telemetry" | "routes" | "project-scan" | "users";
+type NavSection = "console" | "telemetry" | "routes" | "project-scan" | "users" | "root-explorer";
 
 type LlmStageStatus = "pending" | "running" | "done" | "error";
 
@@ -155,6 +156,13 @@ const NAV_ITEMS: {
     shortLabel: "Scan",
     desc: "SUPER_ADMIN multi-layer project scan",
     icon: Route,
+  },
+  {
+    id: "root-explorer",
+    label: "Root Explorer (/root/workspaces)",
+    shortLabel: "Root FS",
+    desc: "Realtime /root/workspaces file explorer (SUPER_ADMIN)",
+    icon: Folder,
   },
   {
     id: "users",
@@ -474,8 +482,8 @@ export function TerminalDashboard({
   } = useAppSelector((state) => state.orchestrator);
 
   const [activeNav, setActiveNav] = useState<NavSection>("console");
-  const isSuperAdmin = user?.role === "super_admin";
-  const visibleNavItems = NAV_ITEMS.filter((item) => item.id !== "users" || isSuperAdmin).map((item) => {
+  const isSuperAdmin = (user?.role || "").trim().toUpperCase().replaceAll("-", "_") === "SUPER_ADMIN";
+  const visibleNavItems = NAV_ITEMS.filter((item) => (item.id !== "users" && item.id !== "root-explorer") || isSuperAdmin).map((item) => {
     if (item.id === "console") {
       return { ...item, label: t.consoleLabel, shortLabel: t.consoleShort, desc: t.consoleDesc };
     }
@@ -487,6 +495,9 @@ export function TerminalDashboard({
     }
     if (item.id === "project-scan") {
       return { ...item, label: "Project Scan", shortLabel: "Scan", desc: item.desc };
+    }
+    if (item.id === "root-explorer") {
+      return { ...item, label: "Root Explorer (/root/workspaces)", shortLabel: "Root FS", desc: item.desc };
     }
     return { ...item, label: t.adminLabel, shortLabel: t.adminShort, desc: t.adminDesc };
   });
@@ -560,7 +571,7 @@ export function TerminalDashboard({
   }
 
   useEffect(() => {
-    if (!isSuperAdmin && activeNav === "users") {
+    if (!isSuperAdmin && (activeNav === "users" || activeNav === "root-explorer")) {
       setActiveNav("console");
     }
   }, [isSuperAdmin, activeNav]);
@@ -1588,6 +1599,23 @@ export function TerminalDashboard({
                   </motion.div>
                 )}
               </AnimatePresence>
+            {activeNav === "root-explorer" && isSuperAdmin && (
+                  <motion.div
+                    key="root-explorer"
+                    initial={{ opacity: 0, y: 12, scale: 0.99 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    exit={{ opacity: 0, y: -8, scale: 0.99 }}
+                    transition={{ type: "spring", stiffness: 320, damping: 28 }}
+                    className="space-y-4"
+                  >
+                    <WindowsFileExplorer
+                      userRole={user?.role}
+                      userEmail={user?.email}
+                      rootLabel="/root/workspaces"
+                    />
+                  </motion.div>
+                )}
+
             {activeNav === "users" && isSuperAdmin && (
                   <motion.div
                     key="users"
