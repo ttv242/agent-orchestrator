@@ -14,7 +14,7 @@ export async function GET(req: NextRequest) {
   try {
     const search = req.nextUrl.search || "";
     const target = `${getNestBaseUrl()}/social-posts${search}`;
-    const res = await fetch(target, { cache: "no-store", signal: AbortSignal.timeout(8000) });
+    const res = await fetch(target, { cache: "no-store", signal: AbortSignal.timeout(Number(process.env.SOCIAL_POST_GET_TIMEOUT_MS || 30000)) });
     const text = await res.text();
     return new NextResponse(text, {
       status: res.status,
