@@ -222,7 +222,7 @@ function sendWithProgress(
       resolve({ ok: xhr.status >= 200 && xhr.status < 300, status: xhr.status, json: parsed });
     };
 
-    xhr.timeout = 120000;
+    xhr.timeout = 300000;
 
     xhr.ontimeout = () => {
       cleanup();
